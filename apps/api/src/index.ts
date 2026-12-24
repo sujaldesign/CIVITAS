@@ -120,7 +120,7 @@ const meetupView=(m:any,viewerId:string)=>({
     accuracy:p.sharing?p.accuracy:null,locationUpdatedAt:p.sharing?p.locationUpdatedAt:null,arrivedAt:p.arrivedAt}))
 });
 async function meetupMember(meetupId:string,userId:string){
-  return prisma.meetupParticipant.findUnique({where:{meetupId_userId:{meetupId,userId}}});
+  const member=await prisma.meetupParticipant.findUnique({where:{meetupId_userId:{meetupId,userId}},include:{meetup:{select:{expiresAt:true}}}});\n  return member&&member.meetup.expiresAt>new Date()?member:null;
 }
 app.post("/api/v1/meetups",auth,async(req:AuthedRequest,res)=>{
   const title=cleanText(req.body?.title,100),destinationName=cleanText(req.body?.destinationName,180);
