@@ -2,7 +2,7 @@ import {useEffect,useRef,useState,type FormEvent} from "react";
 import maplibregl,{type Map as MapLibreMap, type Marker} from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 
-const API=(import.meta.env.VITE_API_URL||"http://localhost:4000/api").replace(/\/$/,"")+"/v1";
+const API=(import.meta.env.VITE_API_URL||"/api").replace(/\/$/,"")+"/v1";
 type Feature={id:string;name:string;placeName:string;center:[number,number];category?:string|null};
 type Position={longitude:number;latitude:number;accuracy:number;timestamp:number};
 type TrackingState="idle"|"tracking"|"paused";
