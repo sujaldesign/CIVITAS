@@ -114,6 +114,8 @@ The Expo app uses the same Express API and PostgreSQL data as the web client.
 
 5. iOS Simulator builds require macOS and Xcode. From Windows, use EAS Build for cloud iOS builds; an Apple Developer account is required for App Store/TestFlight distribution.
 
+For custom Android development/production builds, configure `GOOGLE_MAPS_API_KEY` as an environment variable for the Expo config. Restrict the key to the Android Maps SDK and your app package/signing certificates. Expo Go uses its own native configuration; iOS uses Apple Maps by default.
+
 Native authentication uses revocable database-backed session tokens stored with Expo SecureStore. The API continues to use HTTP-only cookies for the web client. Foreground location is requested only when the user opens the map or explicitly enables meetup sharing. Background location is not enabled.
 ## VS Code
 
