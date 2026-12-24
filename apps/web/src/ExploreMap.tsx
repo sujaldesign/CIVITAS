@@ -128,7 +128,21 @@ export default function ExploreMap(){
       <p className="location-privacy"> <strong>Private by default.</strong> Location and trail stay in this browser session; CIVITAS does not upload or share these coordinates. Keep this page open while tracking.</p>
     </section>
     {error&&<p className="map-error" role="alert">{error}</p>}
-    <div className="map-frame" ref={mapNode}/>
+    <div className="map-stage">
+      <div className="map-frame" ref={mapNode}/>
+      <button
+        className={"map-live-location"+(tracking==="tracking"?" is-active":"")}
+        type="button"
+        onClick={tracking==="tracking"?pauseTracking:startTracking}
+        title={tracking==="tracking"?"Pause live location tracking":tracking==="paused"?"Resume live location tracking":"Start live location tracking"}
+        aria-label={tracking==="tracking"?"Pause live location tracking":tracking==="paused"?"Resume live location tracking":"Start live location tracking"}
+        aria-pressed={tracking==="tracking"}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+        <span>{tracking==="tracking"?"Live":"Track"}</span>
+        {tracking==="tracking"&&<i/>}
+      </button>
+    </div>
     {results.length>0&&<div className="map-results"><span className="eyebrow">SEARCH RESULTS</span>{results.map(item=><button key={item.id} onClick={()=>select(item)}><b>{item.name}</b><small>{item.placeName}</small></button>)}</div>}
     <p className="map-disclaimer">Map data © OpenStreetMap contributors. Precise location is requested only after you choose to locate or start tracking. Tracking stops when you stop it or leave this page.</p>
   </div>;
