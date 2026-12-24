@@ -207,7 +207,8 @@ app.get("/api/v1/meetups/:id/route",auth,async(req:AuthedRequest,res)=>{
   const meetup=await prisma.meetup.findUnique({where:{id}});
   if(!meetup)return res.status(404).json({error:"Meetup not found."});
   try{
-    const base=profile==="driving"?(process.env.ROUTING_DRIVING_URL||"https://routing.openstreetmap.de/routed-car/route/v1/driving"):(process.env.ROUTING_FOOT_URL||"https://routing.openstreetmap.de/routed-foot/route/v1/driving");\n    const url=base+"/"+lng+","+lat+";"+meetup.destinationLng+","+meetup.destinationLat+"?overview=full&geometries=geojson&steps=true";
+    const base=profile==="driving"?(process.env.ROUTING_DRIVING_URL||"https://routing.openstreetmap.de/routed-car/route/v1/driving"):(process.env.ROUTING_FOOT_URL||"https://routing.openstreetmap.de/routed-foot/route/v1/driving");
+    const url=base+"/"+lng+","+lat+";"+meetup.destinationLng+","+meetup.destinationLat+"?overview=full&geometries=geojson&steps=true";
     const response=await fetch(url,{headers:{"User-Agent":"CIVITAS/0.1"}});
     if(!response.ok)return res.status(502).json({error:"Routing provider is temporarily unavailable."});
     const data:any=await response.json();
