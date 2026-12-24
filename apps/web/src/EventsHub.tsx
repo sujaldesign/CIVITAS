@@ -3,9 +3,10 @@ import {CalendarDays,MapPin,Plus,Bookmark,CheckCircle2} from "lucide-react";
 const API=(import.meta.env.VITE_API_URL||"http://localhost:4000/api").replace(/\/$/,"")+"/v1";
 async function call(path:string,options:RequestInit={}){const r=await fetch(API+path,{...options,credentials:"include",headers:{"Content-Type":"application/json",...(options.headers||{})}});const d=await r.json().catch(()=>({error:"Unexpected server response."}));if(!r.ok)throw new Error(d.error||"Request failed.");return d;}
 type EventItem={id:string;title:string;description?:string|null;locationName:string;city?:string|null;startsAt:string;attendeeCount:number;myStatus:string|null;creator:{displayName:string}};
+function localDateTime(daysAhead=1){const date=new Date(Date.now()+daysAhead*86400000);date.setMinutes(date.getMinutes()-date.getTimezoneOffset());return date.toISOString().slice(0,16);}
 export default function EventsHub({city}:{city?:string|null}){
  const [items,setItems]=useState<EventItem[]>([]),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[savingId,setSavingId]=useState(""),[error,setError]=useState(""),[showForm,setShowForm]=useState(false);
- const [title,setTitle]=useState(""),[description,setDescription]=useState(""),[locationName,setLocationName]=useState(""),[eventCity,setEventCity]=useState(city||""),[startsAt,setStartsAt]=useState(()=>new Date(Date.now()+86400000).toISOString().slice(0,16));
+ const [title,setTitle]=useState(""),[description,setDescription]=useState(""),[locationName,setLocationName]=useState(""),[eventCity,setEventCity]=useState(city||""),[startsAt,setStartsAt]=useState(()=>localDateTime(1));
  async function load(){setError("");try{const d=await call("/events"+(city?"?city="+encodeURIComponent(city):""));setItems(d.items||[]);}catch(e){setError(e instanceof Error?e.message:"Could not load events.");}finally{setLoading(false);}}
  useEffect(()=>{setEventCity(city||"");load();},[city]);
  async function create(e:FormEvent){e.preventDefault();setBusy(true);setError("");try{await call("/events",{method:"POST",body:JSON.stringify({title,description,locationName,city:eventCity,startsAt:new Date(startsAt).toISOString()})});setTitle("");setDescription("");setLocationName("");setShowForm(false);await load();}catch(e){setError(e instanceof Error?e.message:"Could not create event.");}finally{setBusy(false);}}
