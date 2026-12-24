@@ -252,6 +252,106 @@ app.get("/api/v1/trip-share/:token",async(req,res)=>{
   res.json({trip:{title:link.meetup.title,traveller:link.user.displayName,destination:{name:link.meetup.destinationName,latitude:link.meetup.destinationLat,longitude:link.meetup.destinationLng},liveLocation:location},expiresAt:link.expiresAt});
 });
 
+
+app.get("/api/v1/events", auth, async (req: AuthedRequest, res) => {
+  const city = cleanText(req.query.city, 80);
+  const events = await prisma.event.findMany({
+    where: { startsAt: { gte: new Date() }, ...(city ? { OR: [{ city: { equals: city, mode: "insensitive" as const } }, { city: null }] } : {}) },
+    orderBy: { startsAt: "asc" }, take: 60,
+    include: { creator: { select: { id: true, displayName: true, city: true } }, _count: { select: { attendees: true } }, attendees: { where: { userId: req.user.id }, select: { status: true } } }
+  });
+  res.json({ items: events.map(({ attendees, _count, ...event }: any) => ({ ...event, attendeeCount: _count.attendees, myStatus: attendees[0]?.status ?? null })) });
+});
+app.post("/api/v1/events", auth, async (req: AuthedRequest, res) => {
+  const title = cleanText(req.body?.title, 120), description = cleanText(req.body?.description, 2000) || null;
+  const locationName = cleanText(req.body?.locationName, 180), city = cleanText(req.body?.city, 80) || req.user.city || null;
+  const startsAt = new Date(req.body?.startsAt), endsAt = req.body?.endsAt ? new Date(req.body.endsAt) : null;
+  if (title.length < 3 || locationName.length < 2) return res.status(400).json({ error: "Add an event title and location." });
+  if (!Number.isFinite(startsAt.getTime()) || startsAt <= new Date()) return res.status(400).json({ error: "Choose a valid future start date and time." });
+  if (endsAt && (!Number.isFinite(endsAt.getTime()) || endsAt <= startsAt)) return res.status(400).json({ error: "Event end time must be after its start time." });
+  const event = await prisma.event.create({ data: { title, description, locationName, city, startsAt, endsAt, creatorId: req.user.id }, include: { creator: { select: { id: true, displayName: true, city: true } }, _count: { select: { attendees: true } } } });
+  res.status(201).json({ event: { ...event, attendeeCount: event._count.attendees, myStatus: null } });
+});
+app.post("/api/v1/events/:id/rsvp", auth, async (req: AuthedRequest, res) => {
+  const eventId = String(req.params.id), event = await prisma.event.findUnique({ where: { id: eventId } });
+  if (!event || event.startsAt <= new Date()) return res.status(404).json({ error: "Upcoming event not found." });
+  const status = req.body?.status === "interested" ? "interested" : "going";
+  const attendee = await prisma.eventAttendee.upsert({ where: { eventId_userId: { eventId, userId: req.user.id } }, create: { eventId, userId: req.user.id, status }, update: { status } });
+  res.json({ status: attendee.status });
+});
+app.delete("/api/v1/events/:id/rsvp", auth, async (req: AuthedRequest, res) => {
+  await prisma.eventAttendee.deleteMany({ where: { eventId: String(req.params.id), userId: req.user.id } });
+  res.json({ ok: true });
+});
+app.get("/api/v1/saved", auth, async (req: AuthedRequest, res) => {
+  const [posts, events] = await Promise.all([
+    prisma.savedPost.findMany({ where: { userId: req.user.id, post: { visibility: "public" } }, orderBy: { createdAt: "desc" }, include: { post: { include: { author: { select: { id: true, displayName: true, city: true } }, community: { select: { name: true } } } } } }),
+    prisma.savedEvent.findMany({ where: { userId: req.user.id }, orderBy: { createdAt: "desc" }, include: { event: { include: { creator: { select: { id: true, displayName: true, city: true } }, _count: { select: { attendees: true } } } } } })
+  ]);
+  const items = [...posts.map((x: any) => ({ id: x.id, type: "post", createdAt: x.createdAt, item: x.post })), ...events.map((x: any) => ({ id: x.id, type: "event", createdAt: x.createdAt, item: { ...x.event, attendeeCount: x.event._count.attendees } }))].sort((a: any,b: any)=>new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime());
+  res.json({ items });
+});
+app.post("/api/v1/saved", auth, async (req: AuthedRequest, res) => {
+  const type = req.body?.type, itemId = cleanText(req.body?.itemId, 80);
+  if (!itemId || (type !== "post" && type !== "event")) return res.status(400).json({ error: "Choose a valid post or event to save." });
+  if (type === "post") {
+    const post = await prisma.post.findFirst({ where: { id: itemId, visibility: "public" } });
+    if (!post) return res.status(404).json({ error: "Public post not found." });
+    await prisma.savedPost.upsert({ where: { userId_postId: { userId: req.user.id, postId: itemId } }, create: { userId: req.user.id, postId: itemId }, update: {} });
+  } else {
+    const event = await prisma.event.findUnique({ where: { id: itemId } });
+    if (!event) return res.status(404).json({ error: "Event not found." });
+    await prisma.savedEvent.upsert({ where: { userId_eventId: { userId: req.user.id, eventId: itemId } }, create: { userId: req.user.id, eventId: itemId }, update: {} });
+  }
+  res.status(201).json({ ok: true });
+});
+app.delete("/api/v1/saved/:type/:itemId", auth, async (req: AuthedRequest, res) => {
+  const type = String(req.params.type), itemId = String(req.params.itemId);
+  if (type === "post") await prisma.savedPost.deleteMany({ where: { userId: req.user.id, postId: itemId } });
+  else if (type === "event") await prisma.savedEvent.deleteMany({ where: { userId: req.user.id, eventId: itemId } });
+  else return res.status(400).json({ error: "Unknown saved item type." });
+  res.json({ ok: true });
+});
+app.get("/api/v1/people", auth, async (req: AuthedRequest, res) => {
+  const q = cleanText(req.query.q, 80);
+  if (q.length < 2) return res.json({ items: [] });
+  const items = await prisma.user.findMany({ where: { id: { not: req.user.id }, OR: [{ displayName: { contains: q, mode: "insensitive" } }, { city: { contains: q, mode: "insensitive" } }] }, select: { id: true, displayName: true, city: true, avatarUrl: true }, orderBy: { displayName: "asc" }, take: 20 });
+  res.json({ items });
+});
+app.get("/api/v1/conversations", auth, async (req: AuthedRequest, res) => {
+  const conversations = await prisma.conversation.findMany({ where: { members: { some: { userId: req.user.id } } }, include: { members: { include: { user: { select: { id: true, displayName: true, city: true, avatarUrl: true } } } }, messages: { orderBy: { createdAt: "desc" }, take: 1 } }, orderBy: { updatedAt: "desc" }, take: 50 });
+  res.json({ items: conversations.map((c: any) => ({ id: c.id, otherUser: c.members.find((m: any) => m.userId !== req.user.id)?.user ?? null, lastMessage: c.messages[0] ?? null, updatedAt: c.updatedAt })) });
+});
+app.post("/api/v1/conversations", auth, async (req: AuthedRequest, res) => {
+  const recipientId = cleanText(req.body?.recipientId, 80);
+  if (!recipientId || recipientId === req.user.id) return res.status(400).json({ error: "Choose another CIVITAS member." });
+  const recipient = await prisma.user.findUnique({ where: { id: recipientId }, select: { id: true, displayName: true, city: true, avatarUrl: true } });
+  if (!recipient) return res.status(404).json({ error: "Member not found." });
+  const existing = await prisma.conversation.findFirst({ where: { AND: [{ members: { some: { userId: req.user.id } } }, { members: { some: { userId: recipientId } } }] }, include: { members: true } });
+  if (existing && existing.members.length === 2) return res.json({ id: existing.id, otherUser: recipient });
+  const conversation = await prisma.conversation.create({ data: { members: { create: [{ userId: req.user.id }, { userId: recipientId }] } } });
+  res.status(201).json({ id: conversation.id, otherUser: recipient });
+});
+app.get("/api/v1/conversations/:id/messages", auth, async (req: AuthedRequest, res) => {
+  const conversationId = String(req.params.id);
+  const member = await prisma.conversationMember.findUnique({ where: { conversationId_userId: { conversationId, userId: req.user.id } } });
+  if (!member) return res.status(403).json({ error: "You are not a member of this conversation." });
+  await prisma.conversationMember.update({ where: { id: member.id }, data: { lastReadAt: new Date() } });
+  const messages = await prisma.message.findMany({ where: { conversationId }, orderBy: { createdAt: "desc" }, take: 50, include: { sender: { select: { id: true, displayName: true } } } });
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ items: messages.reverse() });
+});
+app.post("/api/v1/conversations/:id/messages", auth, async (req: AuthedRequest, res) => {
+  const conversationId = String(req.params.id);
+  const member = await prisma.conversationMember.findUnique({ where: { conversationId_userId: { conversationId, userId: req.user.id } } });
+  if (!member) return res.status(403).json({ error: "You are not a member of this conversation." });
+  const body = cleanText(req.body?.body, 4000);
+  if (!body) return res.status(400).json({ error: "Write a message before sending." });
+  const message = await prisma.message.create({ data: { conversationId, senderId: req.user.id, body }, include: { sender: { select: { id: true, displayName: true } } } });
+  await prisma.conversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } });
+  res.status(201).json({ message });
+});
+
 const io=new Server(server,{cors:{origin:origins,credentials:true}});
 io.on("connection",socket=>socket.emit("server:ready",{connected:true}));
 server.listen(port,"0.0.0.0",()=>console.log(`CIVITAS API listening on port ${port}`));
