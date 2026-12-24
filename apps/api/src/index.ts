@@ -53,9 +53,9 @@ app.get("/api/v1/communities", auth, async (req: AuthedRequest, res) => {
   const items = await prisma.community.findMany({
     where: city ? { OR: [{ city: { equals: city, mode: "insensitive" } }, { city: null }] } : {},
     orderBy: { createdAt: "desc" }, take: 60,
-    include: { _count: { select: { members: true, posts: true } }, members: { where: { userId: req.user.id }, select: { id: true } } }
+    include: { _count: { select: { members: true, posts: true } }, members: { where: { userId: req.user.id }, select: { id: true, role: true } } }
   });
-  res.json({ items: items.map(({ members, ...item }) => ({ ...item, memberCount: item._count.members, postCount: item._count.posts, isMember: members.length > 0 })) });
+  res.json({ items: items.map(({ members, ...item }) => ({ ...item, memberCount: item._count.members, postCount: item._count.posts, isMember: members.length > 0, memberRole: members[0]?.role ?? null })) });
 });
 app.post("/api/v1/communities", auth, async (req: AuthedRequest, res) => {
   const name = cleanText(req.body?.name, 70);
