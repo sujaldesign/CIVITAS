@@ -167,8 +167,8 @@ app.get("/api/v1/meetups/:id/radar",auth,async(req:AuthedRequest,res)=>{
   const radius=Math.min(5000,Math.max(100,Number(req.query.radius)||1000));
   const originLat=Number(req.query.latitude),originLng=Number(req.query.longitude);
   if(!Number.isFinite(originLat)||!Number.isFinite(originLng))return res.status(400).json({error:"Your location is required to calculate nearby distances."});
-  const people=await prisma.meetupParticipant.findMany({where:{meetupId:id,userId:{not:req.user.id},sharing:true,locationUpdatedAt:{gte:new Date(Date.now()-90000)}},include:{user:{select:{id:true,displayName:true,avatarUrl:true}}}});
-  const nearby=people.map((p:any)=>({...p.user,latitude:p.latitude,longitude:p.longitude,accuracy:p.accuracy,locationUpdatedAt:p.locationUpdatedAt,distanceMeters:Math.round(distanceMeters(originLat,originLng,p.latitude,p.longitude))})).filter((p:any)=>p.distanceMeters<=radius).sort((a:any,b:any)=>a.distanceMeters-b.distanceMeters);
+  const people=await prisma.meetupParticipant.findMany({where:{meetupId:id,userId:{not:req.user.id},sharing:true,latitude:{not:null},longitude:{not:null},locationUpdatedAt:{gte:new Date(Date.now()-90000)}},include:{user:{select:{id:true,displayName:true,avatarUrl:true}}}});
+  const nearby=people.map((p:any)=>({...p.user,latitude:p.latitude,longitude:p.longitude,accuracy:p.accuracy,locationUpdatedAt:p.locationUpdatedAt,distanceMeters:Math.round(distanceMeters(originLat,originLng,Number(p.latitude),Number(p.longitude)))})).filter((p:any)=>p.distanceMeters<=radius).sort((a:any,b:any)=>a.distanceMeters-b.distanceMeters);
   res.json({radius,nearby,nearbyCount:nearby.length,sharingCount:people.length});
 });
 app.post("/api/v1/meetups/:id/arrive",auth,async(req:AuthedRequest,res)=>{
@@ -207,7 +207,7 @@ app.get("/api/v1/meetups/:id/route",auth,async(req:AuthedRequest,res)=>{
   const meetup=await prisma.meetup.findUnique({where:{id}});
   if(!meetup)return res.status(404).json({error:"Meetup not found."});
   try{
-    const url="https://router.project-osrm.org/route/v1/"+profile+"/"+lng+","+lat+";"+meetup.destinationLng+","+meetup.destinationLat+"?overview=full&geometries=geojson&steps=true";
+    const base=profile==="driving"?(process.env.ROUTING_DRIVING_URL||"https://routing.openstreetmap.de/routed-car/route/v1/driving"):(process.env.ROUTING_FOOT_URL||"https://routing.openstreetmap.de/routed-foot/route/v1/driving");\n    const url=base+"/"+lng+","+lat+";"+meetup.destinationLng+","+meetup.destinationLat+"?overview=full&geometries=geojson&steps=true";
     const response=await fetch(url,{headers:{"User-Agent":"CIVITAS/0.1"}});
     if(!response.ok)return res.status(502).json({error:"Routing provider is temporarily unavailable."});
     const data:any=await response.json();
