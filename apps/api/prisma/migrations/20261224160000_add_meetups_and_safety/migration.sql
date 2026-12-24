@@ -21,6 +21,7 @@ CREATE TABLE "MeetupParticipant" (
   "accuracy" DOUBLE PRECISION,
   "locationUpdatedAt" TIMESTAMP(3),
   "arrivedAt" TIMESTAMP(3),
+  "etaAt" TIMESTAMP(3),
   "joinedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT "MeetupParticipant_pkey" PRIMARY KEY ("id")
 );
