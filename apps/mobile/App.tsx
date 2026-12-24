@@ -9,7 +9,7 @@ import {
   View, SafeAreaView
 } from "react-native";
 
-const API = (process.env.EXPO_PUBLIC_API_URL || "http://localhost:4000/api").replace(/\/$/, "") + "/v1";
+const API = (process.env.EXPO_PUBLIC_API_URL || "https://civitas-api.onrender.com/api").replace(/\/$/, "") + "/v1";
 const TOKEN_KEY = "civitas.access-token";
 const tabs = ["Home", "Explore", "Community", "Meetups", "Profile"] as const;
 type Tab = typeof tabs[number];
