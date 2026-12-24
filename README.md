@@ -83,6 +83,38 @@ Run commands from the repository root, `D:\Projects\CIVITAS` or your own clone d
 
 Stop dev servers with Ctrl+C. Keep Docker running while using database-backed features.
 
+## Native mobile app (iOS + Android)
+
+The Expo app uses the same Express API and PostgreSQL data as the web client.
+
+1. Create the mobile environment file:
+
+   ```powershell
+   Copy-Item apps/mobile/.env.example apps/mobile/.env
+   ```
+
+2. Set `EXPO_PUBLIC_API_URL` in `apps/mobile/.env`:
+   - iOS Simulator: `http://localhost:4000/api`
+   - Android Emulator: `http://10.0.2.2:4000/api`
+   - Physical iPhone / Android: `http://YOUR_COMPUTER_LAN_IP:4000/api` (phone and computer must use the same Wi-Fi network).
+
+3. Start PostgreSQL in Docker and start the API from the repository root:
+
+   ```powershell
+   pnpm dev:api
+   ```
+
+4. Start Expo in another terminal:
+
+   ```powershell
+   pnpm dev:mobile
+   ```
+
+   Scan the QR code with Expo Go where supported, or run an Android development build with `pnpm --filter @civitas/mobile android`.
+
+5. iOS Simulator builds require macOS and Xcode. From Windows, use EAS Build for cloud iOS builds; an Apple Developer account is required for App Store/TestFlight distribution.
+
+Native authentication uses revocable database-backed session tokens stored with Expo SecureStore. The API continues to use HTTP-only cookies for the web client. Foreground location is requested only when the user opens the map or explicitly enables meetup sharing. Background location is not enabled.
 ## VS Code
 
 The repository includes recommended extensions, workspace settings and tasks under `.vscode/`. Open the Command Palette and run **Tasks: Run Task** to access the CIVITAS setup, database, dev-server, typecheck and build tasks.
