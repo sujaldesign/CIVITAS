@@ -8,13 +8,26 @@ datasource db {
 model User {
   id String @id @default(cuid())
   email String @unique
+  passwordHash String
   displayName String
   avatarUrl String?
   bio String? @db.VarChar(280)
+  city String?
+  interests String[] @default([])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  sessions Session[]
   memberships CommunityMember[]
   posts Post[]
+}
+model Session {
+  id String @id @default(cuid())
+  tokenHash String @unique
+  userId String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  @@index([userId,expiresAt])
 }
 model Community {
   id String @id @default(cuid())
