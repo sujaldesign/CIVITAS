@@ -9,6 +9,23 @@ on:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: civitas
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d civitas"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/civitas?schema=public
+      NODE_ENV: test
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -17,10 +34,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: pnpm install --no-frozen-lockfile
-      - run: pnpm --filter @civitas/api db:generate
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/civitas?schema=public
-      - run: pnpm --filter @civitas/api typecheck
-      - run: pnpm --filter @civitas/web typecheck
-      - run: pnpm --filter @civitas/web build
+      # The repository currently does not commit pnpm-lock.yaml.
+      - name: Install workspace dependencies
+        run: pnpm install --no-frozen-lockfile
+      - name: Generate Prisma Client
+        run: pnpm --filter @civitas/api db:generate
+      - name: Apply database migrations
+        run: pnpm --filter @civitas/api exec prisma migrate deploy
+      - name: Typecheck all workspaces
+        run: pnpm typecheck
+      - name: Build API
+        run: pnpm --filter @civitas/api build
+      - name: Build web
+        run: pnpm --filter @civitas/web build
