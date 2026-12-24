@@ -1,5 +1,7 @@
 # CIVITAS
 
+NOTE: Under Development⚠️⚠️⚠️
+
 **Your city. Your community. Your network.**
 
 CIVITAS is a cross-platform community intelligence and city-coordination platform for web, iOS and Android.
