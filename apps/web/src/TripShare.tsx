@@ -1,6 +1,6 @@
 import {useEffect,useState} from "react";
 import {AlertTriangle,MapPin,Navigation,ShieldCheck} from "lucide-react";
-const API=(import.meta.env.VITE_API_URL||"http://localhost:4000/api").replace(/\/$/,"")+"/v1";
+const API=(import.meta.env.VITE_API_URL||"/api").replace(/\/$/,"")+"/v1";
 type Trip={title:string;traveller:string;destination:{name:string;latitude:number;longitude:number};liveLocation:{latitude:number;longitude:number;accuracy:number|null;updatedAt:string}|null};
 export default function TripShare({token}:{token:string}){
  const [trip,setTrip]=useState<Trip|null>(null),[expires,setExpires]=useState(""),[error,setError]=useState(""),[loading,setLoading]=useState(true);
