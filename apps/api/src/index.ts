@@ -33,6 +33,7 @@ app.get("/api/v1/profile",auth,async(req:AuthedRequest,res)=>res.json({profile:p
 app.patch("/api/v1/profile",auth,async(req:AuthedRequest,res)=>{const {displayName,bio,city,interests}=req.body??{};const data:any={};if(displayName!==undefined){if(typeof displayName!=="string"||displayName.trim().length<2||displayName.trim().length>60)return res.status(400).json({error:"Name must be between 2 and 60 characters."});data.displayName=displayName.trim();}if(bio!==undefined){if(typeof bio!=="string"||bio.length>280)return res.status(400).json({error:"Bio must be 280 characters or fewer."});data.bio=bio.trim();}if(city!==undefined){if(typeof city!=="string"||city.length>80)return res.status(400).json({error:"City must be 80 characters or fewer."});data.city=city.trim();}if(interests!==undefined){if(!Array.isArray(interests)||interests.length>12||interests.some((v:any)=>typeof v!=="string"||v.length>32))return res.status(400).json({error:"Choose up to 12 valid interests."});data.interests=[...new Set(interests)];}const user=await prisma.user.update({where:{id:req.user.id},data});res.json({profile:publicUser(user)});});
 app.get("/api/v1/feed",auth,async(_req,res)=>{const posts=await prisma.post.findMany({where:{visibility:"public"},orderBy:{createdAt:"desc"},take:40,include:{author:{select:{id:true,displayName:true,avatarUrl:true,city:true}},community:{select:{id:true,name:true,slug:true}}}});res.json({items:posts});});
 
+const API_PUBLIC_BASE=()=> (process.env.API_PUBLIC_URL||"http://localhost:4000").replace(/\\/$/,"");
 const cleanText = (value: unknown, max: number) => typeof value === "string" ? value.trim().slice(0, max) : "";
 const slugFor = (value: string) => value.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48);
 
@@ -214,6 +215,31 @@ app.get("/api/v1/meetups/:id/route",auth,async(req:AuthedRequest,res)=>{
     const route=data.routes[0];
     res.json({distanceMeters:route.distance,durationSeconds:route.duration,geometry:route.geometry,steps:route.legs.flatMap((l:any)=>l.steps.map((s:any)=>({instruction:s.maneuver?.type+" "+(s.name||"continue"),distanceMeters:s.distance,durationSeconds:s.duration})))});
   }catch{return res.status(502).json({error:"Unable to reach the routing provider."});}
+});
+
+
+app.post("/api/v1/meetups/:id/trip-link",auth,async(req:AuthedRequest,res)=>{
+  const meetupId=String(req.params.id);
+  if(!await meetupMember(meetupId,req.user.id))return res.status(403).json({error:"Only meetup participants can create a trip link."});
+  const hours=Math.min(12,Math.max(1,Number(req.body?.hours)||2));
+  const token=randomBytes(32).toString("hex");
+  const link=await prisma.trustedTripLink.create({data:{tokenHash:hash(token),meetupId,userId:req.user.id,expiresAt:new Date(Date.now()+hours*3600000)}});
+  res.status(201).json({url:API_PUBLIC_BASE()+"/api/v1/trip-share/"+token,expiresAt:link.expiresAt});
+});
+app.delete("/api/v1/meetups/:id/trip-link",auth,async(req:AuthedRequest,res)=>{
+  const meetupId=String(req.params.id);
+  await prisma.trustedTripLink.updateMany({where:{meetupId,userId:req.user.id,revokedAt:null},data:{revokedAt:new Date()}});
+  res.json({ok:true});
+});
+app.get("/api/v1/trip-share/:token",async(req,res)=>{
+  const token=String(req.params.token);
+  if(token.length!==64)return res.status(404).json({error:"Trip link is invalid."});
+  const link=await prisma.trustedTripLink.findUnique({where:{tokenHash:hash(token)},include:{meetup:{select:{title:true,destinationName:true,destinationLat:true,destinationLng:true}},user:{select:{displayName:true}},}});
+  if(!link||link.revokedAt||link.expiresAt<=new Date())return res.status(410).json({error:"This trip link has expired or been revoked."});
+  const participant=await meetupMember(link.meetupId,link.userId);
+  const location=participant?.sharing&&participant.locationUpdatedAt&&Date.now()-participant.locationUpdatedAt.getTime()<90000?{latitude:participant.latitude,longitude:participant.longitude,accuracy:participant.accuracy,updatedAt:participant.locationUpdatedAt}:null;
+  res.setHeader("Cache-Control","no-store");
+  res.json({trip:{title:link.meetup.title,traveller:link.user.displayName,destination:{name:link.meetup.destinationName,latitude:link.meetup.destinationLat,longitude:link.meetup.destinationLng},liveLocation:location},expiresAt:link.expiresAt});
 });
 
 const io=new Server(server,{cors:{origin:origins,credentials:true}});
