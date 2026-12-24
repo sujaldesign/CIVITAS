@@ -104,6 +104,73 @@ app.get("/api/v1/map/search", auth, async (req, res) => {
 });
 
 
+
+const meetupMember = async (meetupId: string, userId: string) => prisma.meetupParticipant.findUnique({ where: { meetupId_userId: { meetupId, userId } } });
+app.post("/api/v1/meetups", auth, async (req: AuthedRequest, res) => {
+  const title = cleanText(req.body?.title, 100);
+  const destinationName = cleanText(req.body?.destinationName, 160);
+  const destinationLat = Number(req.body?.destinationLat), destinationLng = Number(req.body?.destinationLng);
+  const hours = Math.min(24, Math.max(1, Number(req.body?.expiresInHours) || 4));
+  if (title.length < 3 || !destinationName || !Number.isFinite(destinationLat) || !Number.isFinite(destinationLng) || Math.abs(destinationLat) > 90 || Math.abs(destinationLng) > 180) return res.status(400).json({ error: "Add a meetup title and choose a valid destination on the map." });
+  const inviteCode = randomBytes(4).toString("hex").toUpperCase();
+  const meetup = await prisma.meetup.create({ data: { title, destinationName, destinationLat, destinationLng, inviteCode, createdById: req.user.id, expiresAt: new Date(Date.now() + hours * 3600000), participants: { create: { userId: req.user.id, role: "host" } } } });
+  res.status(201).json({ meetup });
+});
+app.get("/api/v1/meetups", auth, async (req: AuthedRequest, res) => {
+  const memberships = await prisma.meetupParticipant.findMany({ where: { userId: req.user.id, meetup: { expiresAt: { gt: new Date() } } }, include: { meetup: { include: { _count: { select: { participants: true } } } } }, orderBy: { joinedAt: "desc" } });
+  res.json({ items: memberships.map(m => ({ ...m.meetup, myRole: m.role, myStatus: m.status })) });
+});
+app.post("/api/v1/meetups/join", auth, async (req: AuthedRequest, res) => {
+  const inviteCode = cleanText(req.body?.inviteCode, 12).toUpperCase();
+  const meetup = await prisma.meetup.findUnique({ where: { inviteCode } });
+  if (!meetup || meetup.expiresAt <= new Date()) return res.status(404).json({ error: "This invite code is invalid or the meetup has expired." });
+  await prisma.meetupParticipant.upsert({ where: { meetupId_userId: { meetupId: meetup.id, userId: req.user.id } }, create: { meetupId: meetup.id, userId: req.user.id }, update: {} });
+  res.json({ meetup });
+});
+app.get("/api/v1/meetups/:id", auth, async (req: AuthedRequest, res) => {
+  const id = String(req.params.id);
+  if (!await meetupMember(id, req.user.id)) return res.status(403).json({ error: "Join this meetup to view its participants." });
+  await prisma.liveLocationShare.deleteMany({ where: { meetupId: id, expiresAt: { lte: new Date() } } });
+  const meetup = await prisma.meetup.findUnique({ where: { id }, include: { participants: { include: { user: { select: { id: true, displayName: true, avatarUrl: true } } }, orderBy: { joinedAt: "asc" } }, liveLocations: { where: { expiresAt: { gt: new Date() } }, include: { user: { select: { id: true, displayName: true, avatarUrl: true } } } }, checkIns: { where: { createdAt: { gt: new Date(Date.now() - 24 * 3600000) } }, orderBy: { createdAt: "desc" }, take: 30, include: { user: { select: { id: true, displayName: true } } } }, safetyAlerts: { where: { resolvedAt: null }, orderBy: { createdAt: "desc" }, take: 10, include: { user: { select: { id: true, displayName: true } } } } } });
+  if (!meetup) return res.status(404).json({ error: "Meetup not found." });
+  res.json({ meetup, currentUserId: req.user.id });
+});
+app.put("/api/v1/meetups/:id/location", auth, async (req: AuthedRequest, res) => {
+  const meetupId = String(req.params.id);
+  if (!await meetupMember(meetupId, req.user.id)) return res.status(403).json({ error: "You are not a participant in this meetup." });
+  const latitude = Number(req.body?.latitude), longitude = Number(req.body?.longitude), accuracy = Number(req.body?.accuracy);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return res.status(400).json({ error: "A valid GPS position is required." });
+  const share = await prisma.liveLocationShare.upsert({ where: { meetupId_userId: { meetupId, userId: req.user.id } }, create: { meetupId, userId: req.user.id, latitude, longitude, accuracy: Number.isFinite(accuracy) ? Math.max(0, accuracy) : null, expiresAt: new Date(Date.now() + 90000) }, update: { latitude, longitude, accuracy: Number.isFinite(accuracy) ? Math.max(0, accuracy) : null, expiresAt: new Date(Date.now() + 90000) } });
+  res.json({ shared: true, updatedAt: share.updatedAt, expiresAt: share.expiresAt });
+});
+app.delete("/api/v1/meetups/:id/location", auth, async (req: AuthedRequest, res) => {
+  const meetupId = String(req.params.id);
+  await prisma.liveLocationShare.deleteMany({ where: { meetupId, userId: req.user.id } });
+  res.json({ shared: false });
+});
+app.post("/api/v1/meetups/:id/check-in", auth, async (req: AuthedRequest, res) => {
+  const meetupId = String(req.params.id);
+  if (!await meetupMember(meetupId, req.user.id)) return res.status(403).json({ error: "You are not a participant in this meetup." });
+  const status = req.body?.status === "arrived" ? "arrived" : "safe";
+  const note = cleanText(req.body?.note, 240) || null;
+  const checkIn = await prisma.safetyCheckIn.create({ data: { meetupId, userId: req.user.id, status, note } });
+  if (status === "arrived") await prisma.meetupParticipant.update({ where: { meetupId_userId: { meetupId, userId: req.user.id } }, data: { status: "arrived" } });
+  res.status(201).json({ checkIn });
+});
+app.post("/api/v1/meetups/:id/sos", auth, async (req: AuthedRequest, res) => {
+  const meetupId = String(req.params.id);
+  if (!await meetupMember(meetupId, req.user.id)) return res.status(403).json({ error: "You are not a participant in this meetup." });
+  const message = cleanText(req.body?.message, 240) || "I need assistance. Please contact me.";
+  const alert = await prisma.safetyAlert.create({ data: { meetupId, userId: req.user.id, type: "sos", message } });
+  res.status(201).json({ alert, notifiedParticipants: await prisma.meetupParticipant.count({ where: { meetupId, userId: { not: req.user.id } } }) });
+});
+app.post("/api/v1/meetups/:id/sos/:alertId/resolve", auth, async (req: AuthedRequest, res) => {
+  const meetupId = String(req.params.id);
+  if (!await meetupMember(meetupId, req.user.id)) return res.status(403).json({ error: "You are not a participant in this meetup." });
+  const alert = await prisma.safetyAlert.updateMany({ where: { id: String(req.params.alertId), meetupId, userId: req.user.id, resolvedAt: null }, data: { resolvedAt: new Date() } });
+  res.json({ resolved: alert.count > 0 });
+});
+
 const io=new Server(server,{cors:{origin:origins,credentials:true}});
 io.on("connection",socket=>socket.emit("server:ready",{connected:true}));
 server.listen(port,"0.0.0.0",()=>console.log(`CIVITAS API listening on port ${port}`));

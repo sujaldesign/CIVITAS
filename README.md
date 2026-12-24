@@ -10,6 +10,7 @@ CIVITAS is a cross-platform community intelligence and city-coordination platfor
 - Community Home: local updates and announcements.
 - Explore: discover posts, events and public resources on a map.
 - Community: local groups and discussions.
+- CIVITAS Meet: invite-only meetups with shared destination routing, opt-in live location, nearby participant radar and safety check-ins.
 - Help Network: offer or request practical assistance.
 - Messaging, Events, Lost & Found, Trust & Safety and moderation.
 
@@ -29,7 +30,7 @@ Node.js 20.19+, pnpm 10+, Docker (optional local PostgreSQL), Expo tooling.
 3. `docker compose up -d postgres` (optional until database features are enabled).
 4. `pnpm dev` starts API and web; `pnpm dev:mobile` starts Expo.
 
-The API exposes `/api/health`, `/api/v1/auth/signup`, `/api/v1/auth/login`, `/api/v1/auth/logout`, `/api/v1/auth/me`, `/api/v1/profile` and `/api/v1/feed`. Authentication uses an HTTP-only session cookie and PostgreSQL-backed sessions.
+The API exposes `/api/health`, `/api/v1/auth/signup`, `/api/v1/auth/login`, `/api/v1/auth/logout`, `/api/v1/auth/me`, `/api/v1/profile`, `/api/v1/feed` and authenticated `/api/v1/meetups` endpoints. Authentication uses an HTTP-only session cookie and PostgreSQL-backed sessions.
 
 ### Database setup
 1. Start PostgreSQL: `docker compose up -d postgres`.
@@ -51,9 +52,19 @@ The web Explore map uses MapLibre GL JS to render OpenStreetMap raster tiles. Pl
 - OSM tile usage policy: https://operations.osmfoundation.org/policies/tiles/
 - MapLibre documentation: https://maplibre.org/maplibre-gl-js/docs/
 
-Explore starts centered on Pune; browser location is requested only after a user presses “Use my location” and is not sent to CIVITAS. Location sharing must remain opt-in, time-limited and revocable.
+Explore starts centered on Pune; browser location is requested only after a user chooses a location action. CIVITAS Meet supports private positioning for directions without uploading coordinates, plus explicit group sharing that is revocable and expires after 90 seconds without updates. Exact coordinates are visible only to authenticated members of the same meetup. The nearby radar calculates distances on the client from the user’s private GPS fix. Safety check-ins and SOS alerts are scoped to meetup participants; an in-app SOS does not contact emergency services.
+
+### CIVITAS Meet setup and usage
+1. Apply the new meetup database migration with `pnpm --filter @civitas/api db:migrate` (then regenerate with `pnpm --filter @civitas/api db:generate` if needed).
+2. Open **Meetup** in the web sidebar.
+3. Create a meetup, click the map to pin its destination, then share the generated invite code privately.
+4. Invitees sign in and join using the code. Participants can use **Locate me privately** for directions and nearby distances without sharing their position.
+5. **Start sharing with group** explicitly publishes GPS updates to meetup members. **Stop sharing live location** revokes the share; stale shares expire after 90 seconds.
+6. Use **I’m safe**, **I’ve arrived**, or **Send SOS to meetup** for group safety status.
+
+Meetup route geometry, road distance and ETA currently use the public OSRM demo routing endpoint. It is for development and light testing only; use a managed routing service or self-hosted OSRM before production traffic. Live participant data refreshes every five seconds; push notifications and background mobile tracking are not included in this web milestone.
 
 ## Roadmap
-1. Foundation and navigation. 2. PostgreSQL, Prisma and secure auth. 3. Community feed, profiles and groups. 4. Mapbox discovery. 5. Realtime messaging and events. 6. Help, lost & found and moderation. 7. Testing and releases.
+1. Foundation and navigation. 2. PostgreSQL, Prisma and secure auth. 3. Community feed, profiles and groups. 4. MapLibre/OpenStreetMap discovery and CIVITAS Meet. 5. Realtime messaging and events. 6. Help, lost & found and moderation. 7. Testing and releases.
 
 CIVITAS is a distinct implementation. Any third-party code reused later must retain its license and attribution.

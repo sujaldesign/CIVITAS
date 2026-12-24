@@ -19,6 +19,11 @@ model User {
   sessions Session[]
   memberships CommunityMember[]
   posts Post[]
+  createdMeetups Meetup[] @relation("MeetupCreator")
+  meetupMemberships MeetupParticipant[]
+  liveLocationShares LiveLocationShare[]
+  safetyCheckIns SafetyCheckIn[]
+  safetyAlerts SafetyAlert[]
 }
 model Session {
   id String @id @default(cuid())
@@ -62,4 +67,73 @@ model Post {
   community Community? @relation(fields:[communityId],references:[id],onDelete:SetNull)
   @@index([createdAt])
   @@index([communityId,createdAt])
+}
+
+model Meetup {
+  id String @id @default(cuid())
+  title String @db.VarChar(100)
+  destinationName String @db.VarChar(160)
+  destinationLat Float
+  destinationLng Float
+  inviteCode String @unique
+  createdById String
+  startsAt DateTime @default(now())
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  creator User @relation("MeetupCreator",fields:[createdById],references:[id],onDelete:Cascade)
+  participants MeetupParticipant[]
+  liveLocations LiveLocationShare[]
+  checkIns SafetyCheckIn[]
+  safetyAlerts SafetyAlert[]
+  @@index([createdById,expiresAt])
+  @@index([expiresAt])
+}
+model MeetupParticipant {
+  id String @id @default(cuid())
+  meetupId String
+  userId String
+  role String @default("member")
+  status String @default("joined")
+  joinedAt DateTime @default(now())
+  meetup Meetup @relation(fields:[meetupId],references:[id],onDelete:Cascade)
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  @@unique([meetupId,userId])
+  @@index([userId,joinedAt])
+}
+model LiveLocationShare {
+  id String @id @default(cuid())
+  meetupId String
+  userId String
+  latitude Float
+  longitude Float
+  accuracy Float?
+  updatedAt DateTime @updatedAt
+  expiresAt DateTime
+  meetup Meetup @relation(fields:[meetupId],references:[id],onDelete:Cascade)
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  @@unique([meetupId,userId])
+  @@index([meetupId,expiresAt])
+}
+model SafetyCheckIn {
+  id String @id @default(cuid())
+  meetupId String
+  userId String
+  status String @default("safe")
+  note String? @db.VarChar(240)
+  createdAt DateTime @default(now())
+  meetup Meetup @relation(fields:[meetupId],references:[id],onDelete:Cascade)
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  @@index([meetupId,createdAt])
+}
+model SafetyAlert {
+  id String @id @default(cuid())
+  meetupId String
+  userId String
+  type String @default("sos")
+  message String? @db.VarChar(240)
+  createdAt DateTime @default(now())
+  resolvedAt DateTime?
+  meetup Meetup @relation(fields:[meetupId],references:[id],onDelete:Cascade)
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  @@index([meetupId,createdAt])
 }
