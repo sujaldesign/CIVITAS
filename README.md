@@ -1,61 +1,128 @@
 # CIVITAS
 
-NOTE: Under Development⚠️⚠️⚠️
-
 **Your city. Your community. Your network.**
 
 CIVITAS is a cross-platform community intelligence and city-coordination platform for web, iOS and Android.
 
-## Modules
-- Community Home: local updates and announcements.
-- Explore: discover posts, events and public resources on a map.
-- Community: local groups and discussions.
-- Help Network: offer or request practical assistance.
-- Messaging, Events, Lost & Found, Trust & Safety and moderation.
+> Under active development. Some modules are prototypes and public routing/geocoding services are intended for development and light testing.
 
-## Monorepo
-- `apps/web` — React + Vite + TypeScript.
-- `apps/mobile` — Expo + React Native for iOS and Android.
-- `apps/api` — Node.js + Express + TypeScript + Socket.IO.
+## Workspace
+
+- `apps/web` — React 19, Vite, TypeScript, MapLibre GL.
+- `apps/api` — Node.js, Express, TypeScript, Socket.IO, Prisma.
+- `apps/mobile` — Expo and React Native.
 - `packages/shared` — shared domain types.
-- `packages/validation` — shared Zod schemas.
+- `packages/validation` — shared Zod validation schemas.
 
 ## Requirements
-Node.js 20.19+, pnpm 10+, Docker (optional local PostgreSQL), Expo tooling.
 
-## Getting started
-1. `pnpm install`
-2. Copy `.env.example` to `.env` and configure local values.
-3. `docker compose up -d postgres` (optional until database features are enabled).
-4. `pnpm dev` starts API and web; `pnpm dev:mobile` starts Expo.
+- Node.js **20.19+** (Node 22 LTS recommended)
+- pnpm **10.12.1**
+- Docker Desktop with Compose (for local PostgreSQL)
+- VS Code (recommended)
 
-The API exposes authentication, profiles, community feeds and private meetup endpoints. Meetup features include invite-code joining, opt-in live location, member-only nearby radar, walking/driving routes, arrival check-ins, SOS/safety alerts and revocable trusted-contact trip links. Authentication uses an HTTP-only session cookie and PostgreSQL-backed sessions.
+## First-time setup (Windows / PowerShell)
 
-### Database setup
-1. Start PostgreSQL: `docker compose up -d postgres`.
-2. Copy `.env.example` to the repository root as `.env`.
-3. Install dependencies: `pnpm install`.
-4. Generate Prisma Client: `pnpm --filter @civitas/api db:generate`.
-5. Apply the database schema: `pnpm --filter @civitas/api db:migrate`.
-6. Start the API and web client: `pnpm dev`.
+Run commands from the repository root, `D:\Projects\CIVITAS` or your own clone directory.
 
-The web client reads `VITE_API_URL` (default `http://localhost:4000/api`) and includes credentials for the HTTP-only session cookie. Profile editing, community membership, place search and meetup coordination are backed by PostgreSQL. After adding the meetup migration, run `pnpm --filter @civitas/api db:generate` and `pnpm --filter @civitas/api db:migrate`. Set `WEB_PUBLIC_URL` to the externally reachable web origin in deployed environments so trusted-contact links open the public trip page. Trusted-contact links expire after the requested window (2 hours in the current UI) and can be revoked. `ROUTING_FOOT_URL` and `ROUTING_DRIVING_URL` can be set to a routing provider with production service guarantees; the defaults are community-operated endpoints intended for development and light testing.
+1. Install Node.js 22 LTS and pnpm 10.12.1.
+2. Open the repository folder in VS Code.
+3. Install dependencies:
 
-### Maps (MapLibre + OpenStreetMap)
-The web Explore map uses MapLibre GL JS to render OpenStreetMap raster tiles. Place search is proxied through the API using the OpenStreetMap Nominatim service; the browser does not need a mapping access token.
+   ```powershell
+   corepack enable
+   corepack prepare pnpm@10.12.1 --activate
+   pnpm install
+   ```
 
-- No Mapbox account or Mapbox environment variables are required.
-- Keep visible OpenStreetMap attribution in the map.
-- The public OSM tile service and public Nominatim endpoint have usage policies and capacity limits. They are suitable for development and light testing, not an unrestricted high-traffic production service. Before public launch, select a compliant commercial OSM tile/geocoding provider or operate infrastructure with appropriate capacity.
-- Nominatim usage policy: https://operations.osmfoundation.org/policies/nominatim/
-- OSM tile usage policy: https://operations.osmfoundation.org/policies/tiles/
-- MapLibre documentation: https://maplibre.org/maplibre-gl-js/docs/
+4. Create your local environment file:
 
-Explore starts centered on Pune; browser location is requested only after a user presses “Use my location” and is not sent to CIVITAS. Location sharing must remain opt-in, time-limited and revocable.
+   ```powershell
+   Copy-Item .env.example .env
+   ```
 
-## Roadmap
-1. Foundation and navigation. 2. PostgreSQL, Prisma and secure auth. 3. Community feed, profiles and groups. 4. MapLibre and OpenStreetMap discovery plus meetup navigation, live radar and safety check-ins. 5. Realtime messaging and events. 6. Help, lost & found and moderation. 7. Testing and releases.
+   Keep `.env` local. Never commit real secrets or production credentials.
 
-CIVITAS is a distinct implementation. Any third-party code reused later must retain its license and attribution.
+5. Start PostgreSQL:
 
-Meetup routing and live-location sharing are in active development; location remains opt-in and meetup-scoped.
+   ```powershell
+   docker compose up -d postgres
+   docker compose ps
+   ```
+
+   The default local database is `civitas`, user `postgres`, password `postgres`, port `5432`. Change these values in your local `.env` and Compose configuration together if you need different credentials.
+
+6. Generate Prisma Client and apply all migrations:
+
+   ```powershell
+   pnpm db:generate
+   pnpm db:migrate
+   ```
+
+7. Start the API and web app:
+
+   ```powershell
+   pnpm dev
+   ```
+
+8. Open **http://localhost:5173**. The API health endpoint is **http://localhost:4000/api/health**.
+
+## Daily development
+
+| Command | Purpose |
+| --- | --- |
+| `pnpm dev` | Start web + API together |
+| `pnpm dev:web` | Start only the Vite web app |
+| `pnpm dev:api` | Start only the Express API |
+| `pnpm dev:mobile` | Start Expo |
+| `pnpm typecheck` | Typecheck all workspaces |
+| `pnpm build` | Build API and web |
+| `pnpm db:generate` | Regenerate Prisma Client |
+| `pnpm db:migrate` | Create/apply a development migration |
+| `pnpm db:deploy` | Apply committed migrations in deployment/CI |
+
+Stop dev servers with Ctrl+C. Keep Docker running while using database-backed features.
+
+## VS Code
+
+The repository includes recommended extensions, workspace settings and tasks under `.vscode/`. Open the Command Palette and run **Tasks: Run Task** to access the CIVITAS setup, database, dev-server, typecheck and build tasks.
+
+## Environment variables
+
+The root `.env.example` is the template. The web app reads `VITE_API_URL` (default `http://localhost:4000/api`). The API uses `PORT`, `WEB_ORIGIN`, `DATABASE_URL`, and cookie settings. Mobile development uses `EXPO_PUBLIC_API_URL`; on a physical phone, replace localhost with your computer's LAN IP address and ensure both devices are on the same network.
+
+For trusted trip links in a deployed environment, set `WEB_PUBLIC_URL` to the public web origin. Configure `ROUTING_FOOT_URL` and `ROUTING_DRIVING_URL` to a routing provider suitable for your traffic. Do not use placeholder secrets in production. Use HTTPS and secure cookie settings in production.
+
+## Features currently represented in the codebase
+
+- Account signup/login with HTTP-only session cookies.
+- Editable user profile and interests.
+- Community creation, membership and public posts.
+- Explore map with OpenStreetMap search and browser GPS controls.
+- Private meetups with invite-code joining.
+- Opt-in, meetup-member-only location sharing and nearby participant radar.
+- Walking/driving route lookup, ETA and arrival check-ins.
+- In-app safety alerts, SOS notifications to meetup participants, and revocable, expiring trusted-contact trip links.
+
+**Safety limitations:** Location sharing is opt-in and limited to meetup participants. Trusted links are bearer links and should only be shared with trusted contacts. SOS alerts do not contact emergency services. GPS requires HTTPS or localhost. Do not treat a prototype as an emergency-response service.
+
+## Maps and external services
+
+The web maps use MapLibre GL JS and OpenStreetMap raster tiles. Place search uses the public Nominatim service through the API. No Mapbox token is required. Public OSM tile, Nominatim and community routing endpoints have usage limits and are not a production SLA. Review the [Nominatim policy](https://operations.osmfoundation.org/policies/nominatim/), [tile policy](https://operations.osmfoundation.org/policies/tiles/) and select suitable providers before public launch.
+
+## Database migrations
+
+Migrations are committed under `apps/api/prisma/migrations`. A fresh database must apply the baseline migration before feature migrations. For local development use `pnpm db:migrate`; in CI/deployment use `pnpm db:deploy`. Never delete a migration that has already been applied to a shared database.
+
+## Troubleshooting
+
+- **Failed to fetch:** confirm both Vite and API terminals are running; open `http://localhost:4000/api/health`; verify `WEB_ORIGIN=http://localhost:5173`.
+- **Database connection refused:** run `docker compose up -d postgres`, then `docker compose ps`.
+- **Prisma Client/schema mismatch:** run `pnpm db:generate` after installing dependencies or changing the Prisma schema.
+- **Migration error on a fresh clone:** run `pnpm db:migrate`; confirm the baseline migration exists under `apps/api/prisma/migrations`.
+- **Port already in use:** stop the previous dev server or change the port and update `WEB_ORIGIN` / `VITE_API_URL` consistently.
+- **GPS unavailable:** grant browser location permission and use localhost or HTTPS.
+
+## CI
+
+GitHub Actions installs workspace dependencies, generates Prisma Client, applies migrations to a PostgreSQL service, typechecks all workspaces and builds API + web. The repository currently does not commit a pnpm lockfile, so CI uses `pnpm install --no-frozen-lockfile`; add and commit `pnpm-lock.yaml` to make installs fully reproducible.
