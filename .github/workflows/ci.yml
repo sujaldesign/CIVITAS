@@ -1,0 +1,27 @@
+name: CIVITAS CI
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.12.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm --filter @civitas/api db:generate
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/civitas?schema=public
+      - run: pnpm --filter @civitas/api typecheck
+      - run: pnpm --filter @civitas/web typecheck
+      - run: pnpm --filter @civitas/web build
