@@ -181,14 +181,14 @@ export default function App() {
     try{
       const current=await getCurrentLocation();
       const data=await api("/meetups",token,{method:"POST",body:JSON.stringify({title:meetupTitle,destinationName,latitude:current.coords.latitude,longitude:current.coords.longitude,durationHours:4})});
-      setMeetupTitle("");setDestinationName("");await loadData(token);setSelectedMeetupId(data.meetup.id);setTab("Meetups");
+      setMeetupTitle("");setDestinationName("");await loadData(token);await selectMeetup(data.meetup.id);setTab("Meetups");
     }catch(e){Alert.alert("Could not create meetup",errorText(e));}
     finally{setBusy(false);}
   }
   async function joinMeetup(){
     if(!token||!inviteCode.trim())return;
     setBusy(true);
-    try{const data=await api("/meetups/join",token,{method:"POST",body:JSON.stringify({code:inviteCode.trim()})});setInviteCode("");await loadData(token);setSelectedMeetupId(data.meetup.id);}
+    try{const data=await api("/meetups/join",token,{method:"POST",body:JSON.stringify({code:inviteCode.trim()})});setInviteCode("");await loadData(token);await selectMeetup(data.meetup.id);}
     catch(e){Alert.alert("Could not join meetup",errorText(e));}
     finally{setBusy(false);}
   }
