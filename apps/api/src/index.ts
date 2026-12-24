@@ -235,7 +235,7 @@ app.post("/api/v1/meetups/:id/trip-link",auth,async(req:AuthedRequest,res)=>{
   const hours=Math.min(12,Math.max(1,Number(req.body?.hours)||2));
   const token=randomBytes(32).toString("hex");
   const link=await prisma.trustedTripLink.create({data:{tokenHash:hash(token),meetupId,userId:req.user.id,expiresAt:new Date(Date.now()+hours*3600000)}});
-  res.status(201).json({url:API_PUBLIC_BASE()+"/api/v1/trip-share/"+token,expiresAt:link.expiresAt});
+  res.status(201).json({url:((process.env.WEB_PUBLIC_URL||origins[0]||"http://localhost:5173").replace(/\/$/,""))+"/?trip="+token,expiresAt:link.expiresAt});
 });
 app.delete("/api/v1/meetups/:id/trip-link",auth,async(req:AuthedRequest,res)=>{
   const meetupId=String(req.params.id);
