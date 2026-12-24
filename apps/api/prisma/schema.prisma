@@ -22,6 +22,7 @@ model User {
   createdMeetups Meetup[] @relation("MeetupCreator")
   meetupMemberships MeetupParticipant[]
   safetyAlerts SafetyAlert[]
+  trustedTripLinks TrustedTripLink[]
 }
 model Session {
   id String @id @default(cuid())
@@ -81,6 +82,7 @@ model Meetup {
   creator User @relation("MeetupCreator", fields:[creatorId], references:[id], onDelete:Cascade)
   participants MeetupParticipant[]
   alerts SafetyAlert[]
+  trustedTripLinks TrustedTripLink[]
   @@index([expiresAt])
   @@index([creatorId,createdAt])
 }
@@ -116,4 +118,17 @@ model SafetyAlert {
   meetup Meetup @relation(fields:[meetupId], references:[id], onDelete:Cascade)
   user User @relation(fields:[userId], references:[id], onDelete:Cascade)
   @@index([meetupId,status,createdAt])
+}
+
+model TrustedTripLink {
+  id String @id @default(cuid())
+  tokenHash String @unique
+  meetupId String
+  userId String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  meetup Meetup @relation(fields:[meetupId], references:[id], onDelete:Cascade)
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  @@index([meetupId,userId,expiresAt])
 }
