@@ -1,5 +1,5 @@
 import {useEffect,useState,type FormEvent} from "react";
-const API=(import.meta.env.VITE_API_URL||"http://localhost:4000/api").replace(/\/$/,"")+"/v1";
+const API=(import.meta.env.VITE_API_URL||"/api").replace(/\/$/,"")+"/v1";
 async function call(path:string,options:RequestInit={}){const r=await fetch(API+path,{...options,credentials:"include",headers:{"Content-Type":"application/json",...(options.headers||{})}});const d=await r.json().catch(()=>({error:"Unexpected response."}));if(!r.ok)throw new Error(d.error||"Request failed.");return d;}
 type Community={id:string;name:string;slug:string;description?:string|null;city?:string|null;memberCount:number;postCount:number;isMember:boolean;memberRole?:string|null};
 type Post={id:string;body:string;createdAt:string;author:{displayName:string;city?:string|null};community?:{name:string}|null};

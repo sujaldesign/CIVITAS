@@ -1,6 +1,6 @@
 import {useEffect,useState,type FormEvent} from "react";
 import {CalendarDays,MapPin,Plus,Bookmark,CheckCircle2} from "lucide-react";
-const API=(import.meta.env.VITE_API_URL||"http://localhost:4000/api").replace(/\/$/,"")+"/v1";
+const API=(import.meta.env.VITE_API_URL||"/api").replace(/\/$/,"")+"/v1";
 async function call(path:string,options:RequestInit={}){const r=await fetch(API+path,{...options,credentials:"include",headers:{"Content-Type":"application/json",...(options.headers||{})}});const d=await r.json().catch(()=>({error:"Unexpected server response."}));if(!r.ok)throw new Error(d.error||"Request failed.");return d;}
 type EventItem={id:string;title:string;description?:string|null;locationName:string;city?:string|null;startsAt:string;attendeeCount:number;myStatus:string|null;creator:{displayName:string}};
 function localDateTime(daysAhead=1){const date=new Date(Date.now()+daysAhead*86400000);date.setMinutes(date.getMinutes()-date.getTimezoneOffset());return date.toISOString().slice(0,16);}

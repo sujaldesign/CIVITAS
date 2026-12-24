@@ -2,7 +2,7 @@ import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import maplibregl,{type Map as MapLibreMap} from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import {AlertTriangle,CheckCircle2,Compass,Copy,MapPin,Navigation,Radio,ShieldCheck,Users} from "lucide-react";
-const API=(import.meta.env.VITE_API_URL||"http://localhost:4000/api").replace(/\/$/,"")+"/v1";
+const API=(import.meta.env.VITE_API_URL||"/api").replace(/\/$/,"")+"/v1";
 type Person={id:string;userId:string;displayName:string;status:string;etaAt:string|null;sharing:boolean;latitude:number|null;longitude:number|null;accuracy:number|null;locationUpdatedAt:string|null;arrivedAt:string|null};
 type Meetup={id:string;code:string;title:string;destination:{name:string;latitude:number;longitude:number};expiresAt:string;participants:Person[]};
 type AlertItem={id:string;type:string;message:string|null;status:string;createdAt:string;user:{id:string;displayName:string}};

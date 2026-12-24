@@ -9,7 +9,7 @@ import SavedHub from "./SavedHub";
 import {Bell,Bookmark,CalendarDays,ChevronRight,Compass,Home,LogOut,MapPin,Menu,MessageCircle,Moon,Navigation,ShieldCheck,Sun,Users,X} from "lucide-react";
 type User={id:string;email:string;displayName:string;avatarUrl?:string|null;bio?:string|null;city?:string|null;interests?:string[]};
 type FeedItem={id:string;body:string;createdAt:string;author:{id:string;displayName:string;city?:string|null}};
-const API=(import.meta.env.VITE_API_URL||"http://localhost:4000/api").replace(/\/$/,"")+"/v1";
+const API=(import.meta.env.VITE_API_URL||"/api").replace(/\/$/,"")+"/v1";
 const interestsList=["Local events","Volunteering","Neighbourhood news","Arts & culture","Sports","Environment","Learning","Community support"];
 async function request(path:string,options:RequestInit={}){const r=await fetch(API+path,{...options,credentials:"include",headers:{"Content-Type":"application/json",...(options.headers||{})}});const data=await r.json().catch(()=>({error:"Unexpected server response."}));if(!r.ok)throw new Error(data.error||"Something went wrong.");return data;}
 export default function App(){

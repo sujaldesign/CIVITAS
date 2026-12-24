@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: civitas-api
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @civitas/api db:generate && pnpm --filter @civitas/api build
+    startCommand: pnpm --filter @civitas/api exec prisma migrate deploy && pnpm --filter @civitas/api start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: COOKIE_SAME_SITE
+        value: none
+      - key: WEB_ORIGIN
+        value: https://civitas-web-delta.vercel.app,https://civitas-web-lohakaresujal07-2044.vercel.app,https://civitas-web-git-main-lohakaresujal07-2044.vercel.app
+      - key: DATABASE_URL
+        sync: false

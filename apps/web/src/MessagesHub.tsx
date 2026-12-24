@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {MessageCircle,Search,Send,UserRound,RefreshCw} from "lucide-react";
-const API=(import.meta.env.VITE_API_URL||"http://localhost:4000/api").replace(/\/$/,"")+"/v1";
+const API=(import.meta.env.VITE_API_URL||"/api").replace(/\/$/,"")+"/v1";
 async function call(path:string,options:RequestInit={}){const r=await fetch(API+path,{...options,credentials:"include",headers:{"Content-Type":"application/json",...(options.headers||{})}});const d=await r.json().catch(()=>({error:"Unexpected server response."}));if(!r.ok)throw new Error(d.error||"Request failed.");return d;}
 type Person={id:string;displayName:string;city?:string|null;avatarUrl?:string|null};
 type Conversation={id:string;otherUser:Person|null;lastMessage:{body:string;createdAt:string}|null};
