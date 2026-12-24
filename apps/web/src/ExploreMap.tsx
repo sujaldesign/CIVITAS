@@ -12,6 +12,7 @@ export default function ExploreMap(){
   const mapRef=useRef<MapLibreMap|null>(null);
   const markerRef=useRef<Marker|null>(null);
   const watchIdRef=useRef<number|null>(null);
+  const trackingRef=useRef<TrackingState>("idle");
   const [query,setQuery]=useState("");
   const [results,setResults]=useState<Feature[]>([]);
   const [busy,setBusy]=useState(false);
@@ -58,7 +59,7 @@ export default function ExploreMap(){
     markerElement.setAttribute("aria-label","Your current GPS location");
     markerRef.current=new maplibregl.Marker({element:markerElement,anchor:"center"}).setLngLat(center).setPopup(new maplibregl.Popup({offset:18}).setText("Your precise device location · private to this session")).addTo(mapRef.current!);
     if(moveMap)mapRef.current?.flyTo({center,zoom:16,essential:true});
-    if(tracking==="tracking")setTrail(previous=>{
+    if(trackingRef.current==="tracking")setTrail(previous=>{
       const last=previous[previous.length-1];
       if(last&&Math.abs(last[0]-center[0])<0.000002&&Math.abs(last[1]-center[1])<0.000002)return previous;
       return [...previous,center].slice(-1500);
@@ -81,20 +82,20 @@ export default function ExploreMap(){
     if(!navigator.geolocation){setError("Location is not supported by this browser.");return;}
     if(!window.isSecureContext){setError("Precise location requires HTTPS or localhost. Open CIVITAS on localhost or its secure HTTPS address.");return;}
     if(watchIdRef.current!==null)navigator.geolocation.clearWatch(watchIdRef.current);
-    setTracking("tracking");
+    trackingRef.current="tracking";setTracking("tracking");
     watchIdRef.current=navigator.geolocation.watchPosition(
       p=>updatePosition(p.coords,p.timestamp,true),
-      e=>{setTracking("paused");if(watchIdRef.current!==null)navigator.geolocation.clearWatch(watchIdRef.current);watchIdRef.current=null;setError(e.code===1?"Location permission was denied. Tracking has stopped.":"GPS signal was lost. Check device location settings and resume tracking.");},
+      e=>{trackingRef.current="paused";setTracking("paused");if(watchIdRef.current!==null)navigator.geolocation.clearWatch(watchIdRef.current);watchIdRef.current=null;setError(e.code===1?"Location permission was denied. Tracking has stopped.":"GPS signal was lost. Check device location settings and resume tracking.");},
       {enableHighAccuracy:true,maximumAge:0,timeout:20000}
     );
   }
   function pauseTracking(){
     if(watchIdRef.current!==null)navigator.geolocation.clearWatch(watchIdRef.current);
-    watchIdRef.current=null;setTracking("paused");
+    watchIdRef.current=null;trackingRef.current="paused";setTracking("paused");
   }
   function stopTracking(){
     if(watchIdRef.current!==null)navigator.geolocation.clearWatch(watchIdRef.current);
-    watchIdRef.current=null;setTracking("idle");
+    watchIdRef.current=null;trackingRef.current="idle";setTracking("idle");
   }
 
   async function search(e:FormEvent){
@@ -115,12 +116,12 @@ export default function ExploreMap(){
   }
   const accuracyLabel=position?Math.round(position.accuracy):null;
   return <div className="explore-layout">
-    <div className="map-toolbar"><form onSubmit={search}><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search places, neighbourhoods or landmarks" minLength={2}/><button className="primary-btn" disabled={busy||query.trim().length<2}>{busy?"Searching…":"Search"}</button></form><button className="secondary-btn" type="button" onClick={locate} disabled={gpsBusy}>{gpsBusy?"Locating…":"<" + "Use my location"}</button></div>
+    <div className="map-toolbar"><form onSubmit={search}><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search places, neighbourhoods or landmarks" minLength={2}/><button className="primary-btn" disabled={busy||query.trim().length<2}>{busy?"Searching…":"Search"}</button></form><button className="secondary-btn" type="button" onClick={locate} disabled={gpsBusy}>{gpsBusy?"Locating…":"Use my location"}</button></div>
     <section className="location-tracker" aria-label="Private live location tracking">
       <div className="location-tracker-heading"><div><span className="eyebrow">DEVICE GPS</span><h3>My location</h3><p>Precise GPS position and a private movement trail.</p></div><span className={"tracking-state "+tracking}>{tracking==="tracking"?"● LIVE":tracking==="paused"?"Ⅱ PAUSED":"○ OFF"}</span></div>
       <div className="location-metrics"><div><span>GPS ACCURACY</span><b>{accuracyLabel===null?"—":accuracyLabel+" m"}</b></div><div><span>COORDINATES</span><b>{position?position.latitude.toFixed(5)+", "+position.longitude.toFixed(5):"Not acquired"}</b></div><div><span>TRAIL POINTS</span><b>{trail.length}</b></div></div>
       <div className="location-actions">
-        <button className="primary-btn compact" type="button" onClick={tracking==="tracking"?pauseTracking:startTracking} disabled={tracking==="paused"&&false}>{tracking==="tracking"?"Pause tracking":tracking==="paused"?"Resume tracking":"Start live tracking"}</button>
+        <button className="primary-btn compact" type="button" onClick={tracking==="tracking"?pauseTracking:startTracking}>{tracking==="tracking"?"Pause tracking":tracking==="paused"?"Resume tracking":"Start live tracking"}</button>
         <button className="secondary-btn" type="button" onClick={stopTracking} disabled={tracking==="idle"}>Stop</button>
         <button className="secondary-btn" type="button" onClick={()=>{setTrail([]);const source=mapRef.current?.getSource(ROUTE_SOURCE) as maplibregl.GeoJSONSource|undefined;source?.setData({type:"Feature",properties:{},geometry:{type:"LineString",coordinates:[]}});}}>Clear trail</button>
       </div>
