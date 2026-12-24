@@ -1,5 +1,6 @@
 import dotenv from "dotenv";
 dotenv.config({path:process.env.ENV_FILE??"../../.env"});
+dotenv.config();
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import express, {type NextFunction,type Request,type Response} from "express";
