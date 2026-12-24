@@ -132,7 +132,7 @@ app.get("/api/v1/meetups/:id", auth, async (req: AuthedRequest, res) => {
   if (!await meetupMember(id, req.user.id)) return res.status(403).json({ error: "Join this meetup to view its participants." });
   const meetup = await prisma.meetup.findUnique({ where: { id }, include: { participants: { include: { user: { select: { id: true, displayName: true, avatarUrl: true } } }, orderBy: { joinedAt: "asc" } }, liveLocations: { where: { expiresAt: { gt: new Date() } }, include: { user: { select: { id: true, displayName: true, avatarUrl: true } } } }, checkIns: { where: { createdAt: { gt: new Date(Date.now() - 24 * 3600000) } }, orderBy: { createdAt: "desc" }, take: 30, include: { user: { select: { id: true, displayName: true } } } }, safetyAlerts: { where: { resolvedAt: null }, orderBy: { createdAt: "desc" }, take: 10, include: { user: { select: { id: true, displayName: true } } } } } });
   if (!meetup) return res.status(404).json({ error: "Meetup not found." });
-  res.json({ meetup });
+  res.json({ meetup, currentUserId: req.user.id });
 });
 app.put("/api/v1/meetups/:id/location", auth, async (req: AuthedRequest, res) => {
   const meetupId = String(req.params.id);
