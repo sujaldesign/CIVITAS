@@ -39,16 +39,19 @@ The API exposes `/api/health`, `/api/v1/auth/signup`, `/api/v1/auth/login`, `/ap
 5. Apply the database schema: `pnpm --filter @civitas/api db:migrate`.
 6. Start the API and web client: `pnpm dev`.
 
-The web client reads `VITE_API_URL` (default `http://localhost:4000/api`) and includes credentials for the HTTP-only session cookie. Profile editing, public feed posts, community creation/membership and Mapbox place search are backed by PostgreSQL through the API. The feed is empty until members publish posts; no fabricated seed content is shown.
+The web client reads `VITE_API_URL` (default `http://localhost:4000/api`) and includes credentials for the HTTP-only session cookie. Profile editing, public feed posts, community creation/membership and OpenStreetMap place search are backed by PostgreSQL through the API. The feed is empty until members publish posts; no fabricated seed content is shown.
 
-### Mapbox setup
-1. Create a Mapbox account and copy a public access token from the Mapbox dashboard.
-2. Set `VITE_MAPBOX_TOKEN` for the web build (Vercel project environment variables or root `.env` for local Vite). This token is visible in the browser; restrict its allowed URLs in Mapbox.
-3. Set `MAPBOX_ACCESS_TOKEN` in the API environment (Render or root `.env`). The API uses it for authenticated place search; keep it server-side.
-4. Set `VITE_API_URL` to the deployed API base URL, including `/api`, for production web builds.
-5. For cross-site Vercel/Render deployments, set `COOKIE_SAME_SITE=none` and `NODE_ENV=production` on the API, and set `WEB_ORIGIN` to the exact web origin.
+### Maps (MapLibre + OpenStreetMap)
+The web Explore map uses MapLibre GL JS to render OpenStreetMap raster tiles. Place search is proxied through the API using the OpenStreetMap Nominatim service; the browser does not need a mapping access token.
 
-Explore starts centered on Pune; browser location is requested only after a user presses “Use my location” and is not sent to CIVITAS. Mapbox map tiles require the browser public token; search requires the server token. Never commit credentials, private keys or certificates. Location sharing must remain opt-in, time-limited and revocable.
+- No Mapbox account or Mapbox environment variables are required.
+- Keep visible OpenStreetMap attribution in the map.
+- The public OSM tile service and public Nominatim endpoint have usage policies and capacity limits. They are suitable for development and light testing, not an unrestricted high-traffic production service. Before public launch, select a compliant commercial OSM tile/geocoding provider or operate infrastructure with appropriate capacity.
+- Nominatim usage policy: https://operations.osmfoundation.org/policies/nominatim/
+- OSM tile usage policy: https://operations.osmfoundation.org/policies/tiles/
+- MapLibre documentation: https://maplibre.org/maplibre-gl-js/docs/
+
+Explore starts centered on Pune; browser location is requested only after a user presses “Use my location” and is not sent to CIVITAS. Location sharing must remain opt-in, time-limited and revocable.
 
 ## Roadmap
 1. Foundation and navigation. 2. PostgreSQL, Prisma and secure auth. 3. Community feed, profiles and groups. 4. Mapbox discovery. 5. Realtime messaging and events. 6. Help, lost & found and moderation. 7. Testing and releases.
