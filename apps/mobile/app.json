@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "CIVITAS",
+    "slug": "civitas",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "scheme": "civitas",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.sujaldesign.civitas"
+    },
+    "android": {
+      "package": "com.sujaldesign.civitas",
+      "adaptiveIcon": {
+        "backgroundColor": "#101310"
+      },
+      "edgeToEdgeEnabled": true
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-status-bar"
+    ]
+  }
+}

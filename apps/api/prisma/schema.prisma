@@ -1,0 +1,52 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+model User {
+  id String @id @default(cuid())
+  email String @unique
+  displayName String
+  avatarUrl String?
+  bio String? @db.VarChar(280)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  memberships CommunityMember[]
+  posts Post[]
+}
+model Community {
+  id String @id @default(cuid())
+  name String
+  slug String @unique
+  description String? @db.VarChar(500)
+  city String?
+  createdAt DateTime @default(now())
+  members CommunityMember[]
+  posts Post[]
+}
+model CommunityMember {
+  id String @id @default(cuid())
+  userId String
+  communityId String
+  role String @default("member")
+  joinedAt DateTime @default(now())
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  community Community @relation(fields:[communityId],references:[id],onDelete:Cascade)
+  @@unique([userId,communityId])
+  @@index([communityId,joinedAt])
+}
+model Post {
+  id String @id @default(cuid())
+  authorId String
+  communityId String?
+  body String @db.VarChar(3000)
+  visibility String @default("community")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  author User @relation(fields:[authorId],references:[id],onDelete:Cascade)
+  community Community? @relation(fields:[communityId],references:[id],onDelete:SetNull)
+  @@index([createdAt])
+  @@index([communityId,createdAt])
+}
