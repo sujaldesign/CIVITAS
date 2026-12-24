@@ -1,5 +1,6 @@
 import dotenv from "dotenv";
 dotenv.config({path:process.env.ENV_FILE??"../../.env"});
+dotenv.config();
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import express, {type NextFunction,type Request,type Response} from "express";
@@ -19,18 +20,82 @@ const hash=(value:string)=>createHash("sha256").update(value).digest("hex");
 const publicUser=(u:any)=>({id:u.id,email:u.email,displayName:u.displayName,avatarUrl:u.avatarUrl,bio:u.bio,city:u.city,interests:u.interests,createdAt:u.createdAt});
 type AuthedRequest=Request&{user?:any};
 async function auth(req:AuthedRequest,res:Response,next:NextFunction){try{const token=req.cookies?.[COOKIE];if(!token)return res.status(401).json({error:"Authentication required."});const session=await prisma.session.findUnique({where:{tokenHash:hash(token)},include:{user:true}});if(!session||session.expiresAt<new Date()){if(session)await prisma.session.delete({where:{id:session.id}});res.clearCookie(COOKIE);return res.status(401).json({error:"Session expired. Please sign in again."});}req.user=session.user;next();}catch{return res.status(500).json({error:"Unable to verify session."});}}
-function setSession(res:Response,token:string){res.cookie(COOKIE,token,{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax",path:"/",maxAge:SESSION_DAYS*24*60*60*1000});}
+function setSession(res:Response,token:string){const sameSite=(process.env.COOKIE_SAME_SITE??"lax") as "lax"|"strict"|"none";res.cookie(COOKIE,token,{httpOnly:true,secure:process.env.NODE_ENV==="production"||sameSite==="none",sameSite,path:"/",maxAge:SESSION_DAYS*24*60*60*1000});}
 async function issueSession(userId:string,res:Response){const token=randomBytes(32).toString("hex");await prisma.session.create({data:{tokenHash:hash(token),userId,expiresAt:new Date(Date.now()+SESSION_DAYS*86400000)}});setSession(res,token);}
 app.get("/api/health",(_req,res)=>res.json({status:"ok",service:"civitas-api",timestamp:new Date().toISOString()}));
 app.get("/api/v1",(_req,res)=>res.json({name:"CIVITAS API",version:"v1",status:"ready"}));
 
 app.post("/api/v1/auth/signup",async(req,res)=>{try{const {displayName,email,password,city}=req.body??{};if(typeof displayName!=="string"||displayName.trim().length<2||displayName.trim().length>60)return res.status(400).json({error:"Name must be between 2 and 60 characters."});if(typeof email!=="string"||!/^\S+@\S+\.\S+$/.test(email)||email.length>254)return res.status(400).json({error:"Enter a valid email address."});if(typeof password!=="string"||password.length<8||password.length>72)return res.status(400).json({error:"Password must be at least 8 characters."});const normalized=email.trim().toLowerCase();if(await prisma.user.findUnique({where:{email:normalized}}))return res.status(409).json({error:"An account with this email already exists."});const user=await prisma.user.create({data:{displayName:displayName.trim(),email:normalized,passwordHash:await bcrypt.hash(password,12),city:typeof city==="string"?city.trim().slice(0,80):null}});await issueSession(user.id,res);return res.status(201).json({user:publicUser(user)});}catch(e){console.error(e);return res.status(500).json({error:"Unable to create account. Check database configuration."});}});
 app.post("/api/v1/auth/login",async(req,res)=>{try{const {email,password}=req.body??{};if(typeof email!=="string"||typeof password!=="string")return res.status(400).json({error:"Email and password are required."});const user=await prisma.user.findUnique({where:{email:email.trim().toLowerCase()}});if(!user||!await bcrypt.compare(password,user.passwordHash))return res.status(401).json({error:"Email or password is incorrect."});await issueSession(user.id,res);return res.json({user:publicUser(user)});}catch(e){console.error(e);return res.status(500).json({error:"Unable to sign in."});}});
-app.post("/api/v1/auth/logout",async(req,res)=>{const token=req.cookies?.[COOKIE];if(token)await prisma.session.deleteMany({where:{tokenHash:hash(token)}});res.clearCookie(COOKIE,{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax",path:"/"});res.json({ok:true});});
+app.post("/api/v1/auth/logout",async(req,res)=>{const token=req.cookies?.[COOKIE];if(token)await prisma.session.deleteMany({where:{tokenHash:hash(token)}});res.clearCookie(COOKIE,{httpOnly:true,secure:process.env.NODE_ENV==="production"||process.env.COOKIE_SAME_SITE==="none",sameSite:(process.env.COOKIE_SAME_SITE??"lax") as "lax"|"strict"|"none",path:"/"});res.json({ok:true});});
 app.get("/api/v1/auth/me",auth,async(req:AuthedRequest,res)=>res.json({user:publicUser(req.user)}));
 app.get("/api/v1/profile",auth,async(req:AuthedRequest,res)=>res.json({profile:publicUser(req.user)}));
 app.patch("/api/v1/profile",auth,async(req:AuthedRequest,res)=>{const {displayName,bio,city,interests}=req.body??{};const data:any={};if(displayName!==undefined){if(typeof displayName!=="string"||displayName.trim().length<2||displayName.trim().length>60)return res.status(400).json({error:"Name must be between 2 and 60 characters."});data.displayName=displayName.trim();}if(bio!==undefined){if(typeof bio!=="string"||bio.length>280)return res.status(400).json({error:"Bio must be 280 characters or fewer."});data.bio=bio.trim();}if(city!==undefined){if(typeof city!=="string"||city.length>80)return res.status(400).json({error:"City must be 80 characters or fewer."});data.city=city.trim();}if(interests!==undefined){if(!Array.isArray(interests)||interests.length>12||interests.some((v:any)=>typeof v!=="string"||v.length>32))return res.status(400).json({error:"Choose up to 12 valid interests."});data.interests=[...new Set(interests)];}const user=await prisma.user.update({where:{id:req.user.id},data});res.json({profile:publicUser(user)});});
-app.get("/api/v1/feed",auth,async(_req,res)=>{const posts=await prisma.post.findMany({where:{visibility:"public"},orderBy:{createdAt:"desc"},take:30,include:{author:{select:{id:true,displayName:true,avatarUrl:true,city:true}}}});res.json({items:posts});});
+app.get("/api/v1/feed",auth,async(_req,res)=>{const posts=await prisma.post.findMany({where:{visibility:"public"},orderBy:{createdAt:"desc"},take:40,include:{author:{select:{id:true,displayName:true,avatarUrl:true,city:true}},community:{select:{id:true,name:true,slug:true}}}});res.json({items:posts});});
+
+const cleanText = (value: unknown, max: number) => typeof value === "string" ? value.trim().slice(0, max) : "";
+const slugFor = (value: string) => value.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48);
+
+app.post("/api/v1/posts", auth, async (req: AuthedRequest, res) => {
+  const body = cleanText(req.body?.body, 3000);
+  const communityId = typeof req.body?.communityId === "string" ? req.body.communityId : null;
+  if (body.length < 2) return res.status(400).json({ error: "Write at least 2 characters." });
+  if (communityId) {
+    const member = await prisma.communityMember.findUnique({ where: { userId_communityId: { userId: req.user.id, communityId } } });
+    if (!member) return res.status(403).json({ error: "Join this community before posting." });
+  }
+  const post = await prisma.post.create({ data: { body, authorId: req.user.id, communityId, visibility: "public" },
+    include: { author: { select: { id: true, displayName: true, avatarUrl: true, city: true } }, community: { select: { id: true, name: true, slug: true } } } });
+  res.status(201).json({ post });
+});
+
+app.get("/api/v1/communities", auth, async (req: AuthedRequest, res) => {
+  const city = cleanText(req.query.city, 80);
+  const items = await prisma.community.findMany({
+    where: city ? { OR: [{ city: { equals: city, mode: "insensitive" } }, { city: null }] } : {},
+    orderBy: { createdAt: "desc" }, take: 60,
+    include: { _count: { select: { members: true, posts: true } }, members: { where: { userId: req.user.id }, select: { id: true, role: true } } }
+  });
+  res.json({ items: items.map(({ members, ...item }) => ({ ...item, memberCount: item._count.members, postCount: item._count.posts, isMember: members.length > 0, memberRole: members[0]?.role ?? null })) });
+});
+app.post("/api/v1/communities", auth, async (req: AuthedRequest, res) => {
+  const name = cleanText(req.body?.name, 70);
+  const description = cleanText(req.body?.description, 500);
+  const city = cleanText(req.body?.city, 80) || req.user.city || null;
+  if (name.length < 3) return res.status(400).json({ error: "Community name must be at least 3 characters." });
+  const base = slugFor(name) || "community";
+  let slug = base;
+  for (let suffix = 1; await prisma.community.findUnique({ where: { slug } }); suffix++) slug = `${base}-${suffix}`;
+  const community = await prisma.community.create({ data: { name, slug, description, city, members: { create: { userId: req.user.id, role: "admin" } } } });
+  res.status(201).json({ community });
+});
+app.post("/api/v1/communities/:id/join", auth, async (req: AuthedRequest, res) => {
+  const community = await prisma.community.findUnique({ where: { id: req.params.id } });
+  if (!community) return res.status(404).json({ error: "Community not found." });
+  await prisma.communityMember.upsert({ where: { userId_communityId: { userId: req.user.id, communityId: community.id } }, create: { userId: req.user.id, communityId: community.id }, update: {} });
+  res.json({ ok: true });
+});
+app.delete("/api/v1/communities/:id/join", auth, async (req: AuthedRequest, res) => {
+  await prisma.communityMember.deleteMany({ where: { userId: req.user.id, communityId: req.params.id, role: { not: "admin" } } });
+  res.json({ ok: true });
+});
+
+app.get("/api/v1/map/search", auth, async (req, res) => {
+  const query = cleanText(req.query.q, 120);
+  const token = process.env.MAPBOX_ACCESS_TOKEN;
+  if (!token) return res.status(503).json({ error: "Map discovery is not configured. Add MAPBOX_ACCESS_TOKEN to the API environment." });
+  if (query.length < 2) return res.status(400).json({ error: "Enter at least 2 characters to search." });
+  try {
+    const url = new URL(`https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(query)}.json`);
+    url.searchParams.set("access_token", token); url.searchParams.set("limit", "8");
+    url.searchParams.set("types", "place,locality,neighborhood,poi,address");
+    const response = await fetch(url);
+    if (!response.ok) return res.status(502).json({ error: "Map provider could not complete the search." });
+    const data: any = await response.json();
+    res.json({ features: (data.features ?? []).map((f: any) => ({ id: f.id, name: f.text, placeName: f.place_name, center: f.center, category: f.properties?.category ?? null })) });
+  } catch { res.status(502).json({ error: "Unable to reach map provider." }); }
+});
+
 
 const io=new Server(server,{cors:{origin:origins,credentials:true}});
 io.on("connection",socket=>socket.emit("server:ready",{connected:true}));
