@@ -57,3 +57,5 @@ Explore starts centered on Pune; browser location is requested only after a user
 1. Foundation and navigation. 2. PostgreSQL, Prisma and secure auth. 3. Community feed, profiles and groups. 4. MapLibre and OpenStreetMap discovery plus meetup navigation, live radar and safety check-ins. 5. Realtime messaging and events. 6. Help, lost & found and moderation. 7. Testing and releases.
 
 CIVITAS is a distinct implementation. Any third-party code reused later must retain its license and attribution.
+
+Meetup routing and live-location sharing are in active development; location remains opt-in and meetup-scoped.
