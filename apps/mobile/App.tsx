@@ -2,7 +2,7 @@ import { StatusBar } from "expo-status-bar";
 import * as Location from "expo-location";
 import * as SecureStore from "expo-secure-store";
 import MapView, { Marker, PROVIDER_GOOGLE } from "react-native-maps";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator, Alert, KeyboardAvoidingView, Linking, Platform,
   Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput,
@@ -46,7 +46,7 @@ function Button({title,onPress,secondary=false,danger=false,disabled=false}:{tit
 function Field({value,onChangeText,placeholder,secureTextEntry=false,keyboardType}:{value:string;onChangeText:(v:string)=>void;placeholder:string;secureTextEntry?:boolean;keyboardType?:"default"|"email-address"|"numeric"}) {
   return <TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor="#718071" secureTextEntry={secureTextEntry} keyboardType={keyboardType||"default"} autoCapitalize={keyboardType==="email-address"?"none":"sentences"} style={styles.input}/>;
 }
-function Card({children}:{children:React.ReactNode}) { return <View style={styles.card}>{children}</View>; }
+function Card({children}:{children:ReactNode}) { return <View style={styles.card}>{children}</View>; }
 
 export default function App() {
   const [token,setToken]=useState<string|null>(null);
@@ -152,6 +152,7 @@ export default function App() {
   }
   async function signOut(){
     locationSubscription.current?.remove();locationSubscription.current=null;
+    if(token&&selectedMeetupId&&sharing)await api(`/meetups/${selectedMeetupId}/location`,token,{method:"PATCH",body:JSON.stringify({sharing:false})}).catch(()=>{});
     if(token)await api("/auth/logout",token,{method:"POST"}).catch(()=>{});
     await SecureStore.deleteItemAsync(TOKEN_KEY);
     setToken(null);setUser(null);setFeed([]);setMeetups([]);setCommunities([]);setSharing(false);setTab("Home");
@@ -190,6 +191,13 @@ export default function App() {
     try{const data=await api("/meetups/join",token,{method:"POST",body:JSON.stringify({code:inviteCode.trim()})});setInviteCode("");await loadData(token);setSelectedMeetupId(data.meetup.id);}
     catch(e){Alert.alert("Could not join meetup",errorText(e));}
     finally{setBusy(false);}
+  }
+  async function selectMeetup(id:string){
+    if(sharing&&token&&selectedMeetupId&&selectedMeetupId!==id){
+      await api(`/meetups/${selectedMeetupId}/location`,token,{method:"PATCH",body:JSON.stringify({sharing:false})}).catch(()=>{});
+      locationSubscription.current?.remove();locationSubscription.current=null;setSharing(false);
+    }
+    setSelectedMeetupId(id);
   }
   async function toggleSharing(){
     if(!token||!selectedMeetup)return;
@@ -241,7 +249,7 @@ export default function App() {
         <Text style={styles.sectionTitle}>Community updates</Text>
         {feed.length?feed.map(item=><Card key={item.id}><Text style={styles.cardTitle}>{item.author.displayName}</Text><Text style={styles.body}>{item.body}</Text><Text style={styles.caption}>{item.author.city||"CIVITAS"} · {new Date(item.createdAt).toLocaleDateString()}</Text></Card>):<Card><Text style={styles.cardTitle}>Your community starts here.</Text><Text style={styles.body}>No public updates yet. Join a community or create your first meetup.</Text></Card>}
         <Text style={styles.sectionTitle}>Your meetups</Text>
-        {meetups.slice(0,2).map(item=><Pressable key={item.id} onPress={()=>{setSelectedMeetupId(item.id);setTab("Meetups");}}><Card><Text style={styles.cardTitle}>{item.title}</Text><Text style={styles.caption}>{item.destination.name} · {item.participants.length} participants</Text></Card></Pressable>)}
+        {meetups.slice(0,2).map(item=><Pressable key={item.id} onPress={()=>{selectMeetup(item.id);setTab("Meetups");}}><Card><Text style={styles.cardTitle}>{item.title}</Text><Text style={styles.caption}>{item.destination.name} · {item.participants.length} participants</Text></Card></Pressable>)}
       </>}
       {tab==="Explore"&&<>
         <Text style={styles.body}>Explore your current area. Location access is requested only when you tap the location button.</Text>
@@ -264,7 +272,7 @@ export default function App() {
         <Card><Text style={styles.cardTitle}>Create a meetup</Text><Field value={meetupTitle} onChangeText={setMeetupTitle} placeholder="Meetup title"/><Field value={destinationName} onChangeText={setDestinationName} placeholder="Destination name"/><Text style={styles.caption}>Your current GPS coordinates will be saved as the meetup destination. Choose a precise destination pin in the web app for now.</Text><Button title={busy?"Creating…":"Create meetup"} disabled={busy} onPress={createMeetup}/></Card>
         <Card><Text style={styles.cardTitle}>Join with invite code</Text><Field value={inviteCode} onChangeText={setInviteCode} placeholder="8-character invite code"/><Button title="Join meetup" secondary disabled={busy} onPress={joinMeetup}/></Card>
         <Text style={styles.sectionTitle}>Your active meetups</Text>
-        {meetups.map(item=><Pressable key={item.id} onPress={()=>setSelectedMeetupId(item.id)}><Card><View style={styles.row}><Text style={styles.cardTitle}>{item.title}</Text><Text style={styles.caption}>{item.code}</Text></View><Text style={styles.body}>{item.destination.name}</Text><Text style={styles.caption}>{item.participants.length} participants · {item.participants.filter(p=>p.sharing).length} sharing location</Text></Card></Pressable>)}
+        {meetups.map(item=><Pressable key={item.id} onPress={()=>selectMeetup(item.id)}><Card><View style={styles.row}><Text style={styles.cardTitle}>{item.title}</Text><Text style={styles.caption}>{item.code}</Text></View><Text style={styles.body}>{item.destination.name}</Text><Text style={styles.caption}>{item.participants.length} participants · {item.participants.filter(p=>p.sharing).length} sharing location</Text></Card></Pressable>)}
         {selectedMeetup&&<Card><Text style={styles.eyebrow}>SELECTED MEETUP</Text><Text style={styles.heroTitle}>{selectedMeetup.title}</Text><Text style={styles.body}>{selectedMeetup.destination.name} · Invite {selectedMeetup.code}</Text><Text style={styles.sectionTitle}>Participants</Text>{selectedMeetup.participants.map(p=><View key={p.userId} style={styles.participant}><Text style={styles.participantName}>{p.displayName}</Text><Text style={styles.caption}>{p.arrivedAt?"Arrived":p.sharing?"Sharing location":p.status}</Text></View>)}<View style={styles.actionGrid}><Button title={sharing?"Stop location sharing":"Share my location"} secondary onPress={toggleSharing}/><Button title="Find walking route" secondary onPress={()=>meetupAction("route")}/><Button title="Nearby radar · 1 km" secondary onPress={()=>meetupAction("radar")}/><Button title="Update ETA · 15 min" secondary onPress={()=>meetupAction("eta")}/><Button title="I've arrived" secondary onPress={()=>meetupAction("arrive")}/><Button title="Create trusted trip link" secondary onPress={()=>meetupAction("trip")}/><Button title="SOS · Alert participants" danger onPress={()=>Alert.alert("Send SOS alert?","This sends an alert to participants in this meetup. It does not contact emergency services.",[{text:"Cancel",style:"cancel"},{text:"Send alert",style:"destructive",onPress:()=>meetupAction("sos")}])}/></View><Text style={styles.caption}>{routeSummary?"Route: "+routeSummary+". ":""}Location sharing is opt-in, limited to this meetup and stops when you turn it off. Background tracking is not enabled in this release.</Text>{nearby.map(person=><View key={person.id} style={styles.participant}><Text style={styles.participantName}>{person.displayName}</Text><Text style={styles.caption}>{person.distanceMeters} m away</Text></View>)}</Card>}
       </>}
       {tab==="Profile"&&<Card><View style={styles.profileAvatar}><Text style={styles.profileInitials}>{initials(user.displayName)}</Text></View><Text style={styles.heroTitle}>{user.displayName}</Text><Text style={styles.body}>{user.email}</Text><Text style={styles.caption}>{user.city||"City not set"}</Text><Text style={styles.sectionTitle}>Privacy controls</Text><Text style={styles.body}>CIVITAS only shares your precise location when you explicitly enable sharing in a meetup. You can stop sharing at any time.</Text><Button title="Sign out" danger onPress={signOut}/></Card>}
