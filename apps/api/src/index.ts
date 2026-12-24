@@ -82,18 +82,25 @@ app.delete("/api/v1/communities/:id/join", auth, async (req: AuthedRequest, res)
 
 app.get("/api/v1/map/search", auth, async (req, res) => {
   const query = cleanText(req.query.q, 120);
-  const token = process.env.MAPBOX_ACCESS_TOKEN;
-  if (!token) return res.status(503).json({ error: "Map discovery is not configured. Add MAPBOX_ACCESS_TOKEN to the API environment." });
   if (query.length < 2) return res.status(400).json({ error: "Enter at least 2 characters to search." });
   try {
-    const url = new URL(`https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(query)}.json`);
-    url.searchParams.set("access_token", token); url.searchParams.set("limit", "8");
-    url.searchParams.set("types", "place,locality,neighborhood,poi,address");
-    const response = await fetch(url);
-    if (!response.ok) return res.status(502).json({ error: "Map provider could not complete the search." });
-    const data: any = await response.json();
-    res.json({ features: (data.features ?? []).map((f: any) => ({ id: f.id, name: f.text, placeName: f.place_name, center: f.center, category: f.properties?.category ?? null })) });
-  } catch { res.status(502).json({ error: "Unable to reach map provider." }); }
+    const url = new URL("https://nominatim.openstreetmap.org/search");
+    url.searchParams.set("q", query);
+    url.searchParams.set("format", "jsonv2");
+    url.searchParams.set("addressdetails", "1");
+    url.searchParams.set("limit", "8");
+    url.searchParams.set("countrycodes", "in");
+    const response = await fetch(url, { headers: { "User-Agent": "CIVITAS/0.1 (community city discovery)" } });
+    if (!response.ok) return res.status(502).json({ error: "OpenStreetMap search could not complete the request." });
+    const data: any[] = await response.json();
+    res.json({ features: data.map((item) => ({
+      id: String(item.place_id),
+      name: String(item.name || item.display_name.split(",")[0]),
+      placeName: String(item.display_name),
+      center: [Number(item.lon), Number(item.lat)],
+      category: item.type ?? null
+    })) });
+  } catch { res.status(502).json({ error: "Unable to reach the place search service." }); }
 });
 
 
