@@ -18,7 +18,7 @@ export default function ExploreMap(){
       container:mapNode.current,
       // OpenStreetMap raster tiles; keep the visible attribution intact.
       style:{version:8,sources:{osm:{type:"raster",tiles:["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],tileSize:256,attribution:"© <a href='https://www.openstreetmap.org/copyright'>OpenStreetMap contributors</a>"}},layers:[{id:"osm",type:"raster",source:"osm"}]},
-      center:[73.8567,18.5204],zoom:11,attributionControl:true
+      center:[73.8567,18.5204],zoom:11
     });
     map.addControl(new maplibregl.NavigationControl(),"top-right");
     mapRef.current=map;
