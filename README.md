@@ -27,7 +27,7 @@ Node.js 20.19+, pnpm 10+, Docker (optional local PostgreSQL), Expo tooling.
 3. `docker compose up -d postgres` (optional until database features are enabled).
 4. `pnpm dev` starts API and web; `pnpm dev:mobile` starts Expo.
 
-The first API endpoints are `/api/health` and `/api/v1`. Auth, persistence, Mapbox and realtime product workflows are staged next. Never commit credentials, private keys or certificates. Location sharing must be opt-in, time-limited and revocable.
+The API exposes `/api/health`, `/api/v1/auth/signup`, `/api/v1/auth/login`, `/api/v1/auth/logout`, `/api/v1/auth/me`, `/api/v1/profile` and `/api/v1/feed`. Authentication uses an HTTP-only session cookie and PostgreSQL-backed sessions.\n\n### Database setup\n1. Start PostgreSQL: `docker compose up -d postgres`.\n2. Copy `.env.example` to the repository root as `.env`.\n3. Install dependencies: `pnpm install`.\n4. Generate Prisma Client: `pnpm --filter @civitas/api db:generate`.\n5. Apply the database schema: `pnpm --filter @civitas/api db:migrate`.\n6. Start the API and web client: `pnpm dev`.\n\nThe web client reads `VITE_API_URL` (default `http://localhost:4000/api`) and includes credentials for the session cookie. Profile and feed data are fetched from the API; the feed is empty until public posts exist. Map discovery and messaging remain planned integrations. Never commit credentials, private keys or certificates. Location sharing must be opt-in, time-limited and revocable.
 
 ## Roadmap
 1. Foundation and navigation. 2. PostgreSQL, Prisma and secure auth. 3. Community feed, profiles and groups. 4. Mapbox discovery. 5. Realtime messaging and events. 6. Help, lost & found and moderation. 7. Testing and releases.
