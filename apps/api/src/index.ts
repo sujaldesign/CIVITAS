@@ -1,4 +1,4 @@
-import "dotenv/config";
+import dotenv from "dotenv";\ndotenv.config({path:process.env.ENV_FILE??"../../.env"});
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import express, {type NextFunction,type Request,type Response} from "express";
