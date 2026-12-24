@@ -15,7 +15,8 @@
     "db:migrate": "pnpm --filter @civitas/api db:migrate",
     "db:deploy": "pnpm --filter @civitas/api exec prisma migrate deploy",
     "typecheck": "pnpm -r typecheck",
-    "build": "pnpm --filter @civitas/api build && pnpm --filter @civitas/web build"
+    "build": "pnpm --filter @civitas/api build && pnpm --filter @civitas/web build && pnpm build:mobile",
+    "build:mobile": "pnpm --filter @civitas/mobile exec expo export --platform all"
   },
   "devDependencies": {
     "typescript": "^5.8.3"
