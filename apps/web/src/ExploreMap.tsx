@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useRef,useState,type FormEvent} from "react";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
 
@@ -21,7 +21,7 @@ export default function ExploreMap(){
     mapRef.current=map;
     return ()=>{markerRef.current?.remove();map.remove();mapRef.current=null;};
   },[token]);
-  async function search(e:React.FormEvent){
+  async function search(e:FormEvent){
     e.preventDefault();setError("");setBusy(true);
     try{
       const response=await fetch(API+"/map/search?q="+encodeURIComponent(query),{credentials:"include"});
