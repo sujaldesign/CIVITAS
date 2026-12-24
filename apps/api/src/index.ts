@@ -133,7 +133,7 @@ app.post("/api/v1/meetups",auth,async(req:AuthedRequest,res)=>{
   res.status(201).json({meetup:meetupView(meetup,req.user.id)});
 });
 app.get("/api/v1/meetups",auth,async(req:AuthedRequest,res)=>{
-  const memberships=await prisma.meetupParticipant.findMany({where:{userId:req.user.id,meetup:{expiresAt:{gt:new Date()}}},include:{meetup:{include:meetupInclude}},orderBy:{joinedAt:"desc"}});
+  const memberships=await prisma.meetupParticipant.findMany({where:{userId:req.user.id,meetup:{is:{expiresAt:{gt:new Date()}}}},include:{meetup:{include:meetupInclude}},orderBy:{joinedAt:"desc"}});
   res.json({items:memberships.map((p:any)=>meetupView(p.meetup,req.user.id))});
 });
 app.post("/api/v1/meetups/join",auth,async(req:AuthedRequest,res)=>{
