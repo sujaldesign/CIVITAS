@@ -1,4 +1,5 @@
-import "dotenv/config";
+import dotenv from "dotenv";
+dotenv.config({path:process.env.ENV_FILE??"../../.env"});
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
