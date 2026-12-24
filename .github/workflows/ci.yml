@@ -47,3 +47,5 @@ jobs:
         run: pnpm --filter @civitas/api build
       - name: Build web
         run: pnpm --filter @civitas/web build
+      - name: Bundle iOS and Android apps
+        run: pnpm build:mobile
