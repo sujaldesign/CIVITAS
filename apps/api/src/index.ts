@@ -116,7 +116,7 @@ const meetupView=(m:any,viewerId:string)=>({
   id:m.id,code:m.code,title:m.title,destination:{name:m.destinationName,latitude:m.destinationLat,longitude:m.destinationLng},
   creator:m.creator,expiresAt:m.expiresAt,createdAt:m.createdAt,
   participants:m.participants.map((p:any)=>({id:p.id,userId:p.userId,displayName:p.user.displayName,avatarUrl:p.user.avatarUrl,
-    status:p.status,sharing:p.sharing,latitude:p.sharing?p.latitude:null,longitude:p.sharing?p.longitude:null,
+    status:p.status,etaAt:p.etaAt,sharing:p.sharing,latitude:p.sharing?p.latitude:null,longitude:p.sharing?p.longitude:null,
     accuracy:p.sharing?p.accuracy:null,locationUpdatedAt:p.sharing?p.locationUpdatedAt:null,arrivedAt:p.arrivedAt}))
 });
 async function meetupMember(meetupId:string,userId:string){
@@ -171,6 +171,15 @@ app.get("/api/v1/meetups/:id/radar",auth,async(req:AuthedRequest,res)=>{
   const people=await prisma.meetupParticipant.findMany({where:{meetupId:id,userId:{not:req.user.id},sharing:true,latitude:{not:null},longitude:{not:null},locationUpdatedAt:{gte:new Date(Date.now()-90000)}},include:{user:{select:{id:true,displayName:true,avatarUrl:true}}}});
   const nearby=people.map((p:any)=>({...p.user,latitude:p.latitude,longitude:p.longitude,accuracy:p.accuracy,locationUpdatedAt:p.locationUpdatedAt,distanceMeters:Math.round(distanceMeters(originLat,originLng,Number(p.latitude),Number(p.longitude)))})).filter((p:any)=>p.distanceMeters<=radius).sort((a:any,b:any)=>a.distanceMeters-b.distanceMeters);
   res.json({radius,nearby,nearbyCount:nearby.length,sharingCount:people.length});
+});
+app.patch("/api/v1/meetups/:id/eta",auth,async(req:AuthedRequest,res)=>{
+  const id=String(req.params.id),member=await meetupMember(id,req.user.id);
+  if(!member)return res.status(403).json({error:"Only active meetup participants can update ETA."});
+  const minutes=Number(req.body?.minutes);
+  if(!Number.isFinite(minutes)||minutes<1||minutes>720)return res.status(400).json({error:"ETA must be between 1 and 720 minutes."});
+  const etaAt=new Date(Date.now()+minutes*60000);
+  await prisma.meetupParticipant.update({where:{meetupId_userId:{meetupId:id,userId:req.user.id}},data:{etaAt,status:"en_route",arrivedAt:null}});
+  res.json({etaAt});
 });
 app.post("/api/v1/meetups/:id/arrive",auth,async(req:AuthedRequest,res)=>{
   const id=String(req.params.id),member=await meetupMember(id,req.user.id);
