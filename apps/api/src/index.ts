@@ -104,6 +104,118 @@ app.get("/api/v1/map/search", auth, async (req, res) => {
 });
 
 
+
+const distanceMeters=(aLat:number,aLng:number,bLat:number,bLng:number)=>{
+  const rad=(n:number)=>n*Math.PI/180, dLat=rad(bLat-aLat),dLng=rad(bLng-aLng);
+  const x=Math.sin(dLat/2)**2+Math.cos(rad(aLat))*Math.cos(rad(bLat))*Math.sin(dLng/2)**2;
+  return 6371000*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));
+};
+const meetupInclude={participants:{include:{user:{select:{id:true,displayName:true,avatarUrl:true}}}},creator:{select:{id:true,displayName:true}}};
+const meetupView=(m:any,viewerId:string)=>({
+  id:m.id,code:m.code,title:m.title,destination:{name:m.destinationName,latitude:m.destinationLat,longitude:m.destinationLng},
+  creator:m.creator,expiresAt:m.expiresAt,createdAt:m.createdAt,
+  participants:m.participants.map((p:any)=>({id:p.id,userId:p.userId,displayName:p.user.displayName,avatarUrl:p.user.avatarUrl,
+    status:p.status,sharing:p.sharing,latitude:p.sharing?p.latitude:null,longitude:p.sharing?p.longitude:null,
+    accuracy:p.sharing?p.accuracy:null,locationUpdatedAt:p.sharing?p.locationUpdatedAt:null,arrivedAt:p.arrivedAt}))
+});
+async function meetupMember(meetupId:string,userId:string){
+  return prisma.meetupParticipant.findUnique({where:{meetupId_userId:{meetupId,userId}}});
+}
+app.post("/api/v1/meetups",auth,async(req:AuthedRequest,res)=>{
+  const title=cleanText(req.body?.title,100),destinationName=cleanText(req.body?.destinationName,180);
+  const lat=Number(req.body?.latitude),lng=Number(req.body?.longitude);
+  const hours=Math.min(24,Math.max(1,Number(req.body?.durationHours)||4));
+  if(title.length<3||destinationName.length<2||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)
+    return res.status(400).json({error:"Enter a meetup title and a valid destination."});
+  const code=randomBytes(4).toString("hex").toUpperCase();
+  const meetup=await prisma.meetup.create({data:{code,title,destinationName,destinationLat:lat,destinationLng:lng,creatorId:req.user.id,expiresAt:new Date(Date.now()+hours*3600000),participants:{create:{userId:req.user.id}}},include:meetupInclude});
+  res.status(201).json({meetup:meetupView(meetup,req.user.id)});
+});
+app.get("/api/v1/meetups",auth,async(req:AuthedRequest,res)=>{
+  const memberships=await prisma.meetupParticipant.findMany({where:{userId:req.user.id,meetup:{expiresAt:{gt:new Date()}}},include:{meetup:{include:meetupInclude}},orderBy:{joinedAt:"desc"}});
+  res.json({items:memberships.map((p:any)=>meetupView(p.meetup,req.user.id))});
+});
+app.post("/api/v1/meetups/join",auth,async(req:AuthedRequest,res)=>{
+  const code=cleanText(req.body?.code,12).toUpperCase();
+  const meetup=await prisma.meetup.findUnique({where:{code},include:meetupInclude});
+  if(!meetup||meetup.expiresAt<=new Date())return res.status(404).json({error:"Invite code is invalid or this meetup has expired."});
+  await prisma.meetupParticipant.upsert({where:{meetupId_userId:{meetupId:meetup.id,userId:req.user.id}},create:{meetupId:meetup.id,userId:req.user.id},update:{status:"joined"}});
+  const updated=await prisma.meetup.findUnique({where:{id:meetup.id},include:meetupInclude});
+  res.json({meetup:meetupView(updated,req.user.id)});
+});
+app.get("/api/v1/meetups/:id",auth,async(req:AuthedRequest,res)=>{
+  const id=String(req.params.id),member=await meetupMember(id,req.user.id);
+  if(!member)return res.status(403).json({error:"Only meetup participants can view this meetup."});
+  const meetup=await prisma.meetup.findUnique({where:{id},include:meetupInclude});
+  if(!meetup||meetup.expiresAt<=new Date())return res.status(404).json({error:"Meetup not found or expired."});
+  res.json({meetup:meetupView(meetup,req.user.id)});
+});
+app.patch("/api/v1/meetups/:id/location",auth,async(req:AuthedRequest,res)=>{
+  const id=String(req.params.id),member=await meetupMember(id,req.user.id);
+  if(!member)return res.status(403).json({error:"Join this meetup before sharing your location."});
+  const sharing=req.body?.sharing===true;
+  if(!sharing){await prisma.meetupParticipant.update({where:{meetupId_userId:{meetupId:id,userId:req.user.id}},data:{sharing:false,latitude:null,longitude:null,accuracy:null,locationUpdatedAt:null}});return res.json({sharing:false});}
+  const latitude=Number(req.body?.latitude),longitude=Number(req.body?.longitude),accuracy=Number(req.body?.accuracy);
+  if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||Math.abs(latitude)>90||Math.abs(longitude)>180)return res.status(400).json({error:"A valid GPS position is required."});
+  await prisma.meetupParticipant.update({where:{meetupId_userId:{meetupId:id,userId:req.user.id}},data:{sharing:true,latitude,longitude,accuracy:Number.isFinite(accuracy)?Math.max(0,accuracy):null,locationUpdatedAt:new Date()}});
+  res.json({sharing:true,updatedAt:new Date().toISOString()});
+});
+app.get("/api/v1/meetups/:id/radar",auth,async(req:AuthedRequest,res)=>{
+  const id=String(req.params.id),member=await meetupMember(id,req.user.id);
+  if(!member)return res.status(403).json({error:"Only meetup participants can view the radar."});
+  const radius=Math.min(5000,Math.max(100,Number(req.query.radius)||1000));
+  const originLat=Number(req.query.latitude),originLng=Number(req.query.longitude);
+  if(!Number.isFinite(originLat)||!Number.isFinite(originLng))return res.status(400).json({error:"Your location is required to calculate nearby distances."});
+  const people=await prisma.meetupParticipant.findMany({where:{meetupId:id,userId:{not:req.user.id},sharing:true,locationUpdatedAt:{gte:new Date(Date.now()-90000)}},include:{user:{select:{id:true,displayName:true,avatarUrl:true}}}});
+  const nearby=people.map((p:any)=>({...p.user,latitude:p.latitude,longitude:p.longitude,accuracy:p.accuracy,locationUpdatedAt:p.locationUpdatedAt,distanceMeters:Math.round(distanceMeters(originLat,originLng,p.latitude,p.longitude))})).filter((p:any)=>p.distanceMeters<=radius).sort((a:any,b:any)=>a.distanceMeters-b.distanceMeters);
+  res.json({radius,nearby,nearbyCount:nearby.length,sharingCount:people.length});
+});
+app.post("/api/v1/meetups/:id/arrive",auth,async(req:AuthedRequest,res)=>{
+  const id=String(req.params.id),member=await meetupMember(id,req.user.id);
+  if(!member)return res.status(403).json({error:"Only meetup participants can check in."});
+  const participant=await prisma.meetupParticipant.update({where:{meetupId_userId:{meetupId:id,userId:req.user.id}},data:{status:"arrived",arrivedAt:new Date()}});
+  res.json({status:participant.status,arrivedAt:participant.arrivedAt});
+});
+app.post("/api/v1/meetups/:id/alerts",auth,async(req:AuthedRequest,res)=>{
+  const id=String(req.params.id),member=await meetupMember(id,req.user.id);
+  if(!member)return res.status(403).json({error:"Only meetup participants can send safety alerts."});
+  const type=req.body?.type==="sos"?"sos":"checkin";
+  const message=cleanText(req.body?.message,500)||null;
+  const alert=await prisma.safetyAlert.create({data:{meetupId:id,userId:req.user.id,type,message}});
+  res.status(201).json({alert:{id:alert.id,type:alert.type,message:alert.message,status:alert.status,createdAt:alert.createdAt}});
+});
+app.get("/api/v1/meetups/:id/alerts",auth,async(req:AuthedRequest,res)=>{
+  const id=String(req.params.id);
+  if(!await meetupMember(id,req.user.id))return res.status(403).json({error:"Only meetup participants can view safety alerts."});
+  const alerts=await prisma.safetyAlert.findMany({where:{meetupId:id},include:{user:{select:{id:true,displayName:true}}},orderBy:{createdAt:"desc"},take:30});
+  res.json({items:alerts.map((a:any)=>({id:a.id,type:a.type,message:a.message,status:a.status,createdAt:a.createdAt,resolvedAt:a.resolvedAt,user:a.user}))});
+});
+app.patch("/api/v1/meetups/:id/alerts/:alertId/resolve",auth,async(req:AuthedRequest,res)=>{
+  const id=String(req.params.id),alertId=String(req.params.alertId);
+  if(!await meetupMember(id,req.user.id))return res.status(403).json({error:"Only meetup participants can resolve alerts."});
+  const alert=await prisma.safetyAlert.findFirst({where:{id:alertId,meetupId:id}});
+  if(!alert)return res.status(404).json({error:"Alert not found."});
+  const updated=await prisma.safetyAlert.update({where:{id:alertId},data:{status:"resolved",resolvedAt:new Date()}});
+  res.json({id:updated.id,status:updated.status,resolvedAt:updated.resolvedAt});
+});
+app.get("/api/v1/meetups/:id/route",auth,async(req:AuthedRequest,res)=>{
+  const id=String(req.params.id);
+  if(!await meetupMember(id,req.user.id))return res.status(403).json({error:"Only meetup participants can request directions."});
+  const lat=Number(req.query.latitude),lng=Number(req.query.longitude),profile=req.query.profile==="driving"?"driving":"foot";
+  if(!Number.isFinite(lat)||!Number.isFinite(lng))return res.status(400).json({error:"Your current position is required."});
+  const meetup=await prisma.meetup.findUnique({where:{id}});
+  if(!meetup)return res.status(404).json({error:"Meetup not found."});
+  try{
+    const url="https://router.project-osrm.org/route/v1/"+profile+"/"+lng+","+lat+";"+meetup.destinationLng+","+meetup.destinationLat+"?overview=full&geometries=geojson&steps=true";
+    const response=await fetch(url,{headers:{"User-Agent":"CIVITAS/0.1"}});
+    if(!response.ok)return res.status(502).json({error:"Routing provider is temporarily unavailable."});
+    const data:any=await response.json();
+    if(data.code!=="Ok"||!data.routes?.[0])return res.status(404).json({error:"No route was found for this travel mode."});
+    const route=data.routes[0];
+    res.json({distanceMeters:route.distance,durationSeconds:route.duration,geometry:route.geometry,steps:route.legs.flatMap((l:any)=>l.steps.map((s:any)=>({instruction:s.maneuver?.type+" "+(s.name||"continue"),distanceMeters:s.distance,durationSeconds:s.duration})))});
+  }catch{return res.status(502).json({error:"Unable to reach the routing provider."});}
+});
+
 const io=new Server(server,{cors:{origin:origins,credentials:true}});
 io.on("connection",socket=>socket.emit("server:ready",{connected:true}));
 server.listen(port,"0.0.0.0",()=>console.log(`CIVITAS API listening on port ${port}`));
