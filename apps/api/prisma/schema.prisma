@@ -19,6 +19,16 @@ model User {
   sessions Session[]
   memberships CommunityMember[]
   posts Post[]
+  createdMeetups Meetup[] @relation("MeetupCreator")
+  meetupMemberships MeetupParticipant[]
+  safetyAlerts SafetyAlert[]
+  trustedTripLinks TrustedTripLink[]
+  createdEvents Event[] @relation("EventCreator")
+  eventAttendance EventAttendee[]
+  savedPosts SavedPost[]
+  savedEvents SavedEvent[]
+  conversations ConversationMember[]
+  sentMessages Message[]
 }
 model Session {
   id String @id @default(cuid())
@@ -60,6 +70,151 @@ model Post {
   updatedAt DateTime @updatedAt
   author User @relation(fields:[authorId],references:[id],onDelete:Cascade)
   community Community? @relation(fields:[communityId],references:[id],onDelete:SetNull)
+  savedBy SavedPost[]
   @@index([createdAt])
   @@index([communityId,createdAt])
+}
+
+
+model Meetup {
+  id String @id @default(cuid())
+  code String @unique
+  title String @db.VarChar(100)
+  destinationName String @db.VarChar(180)
+  destinationLat Float
+  destinationLng Float
+  creatorId String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  creator User @relation("MeetupCreator", fields:[creatorId], references:[id], onDelete:Cascade)
+  participants MeetupParticipant[]
+  alerts SafetyAlert[]
+  trustedTripLinks TrustedTripLink[]
+  @@index([expiresAt])
+  @@index([creatorId,createdAt])
+}
+
+model MeetupParticipant {
+  id String @id @default(cuid())
+  meetupId String
+  userId String
+  status String @default("joined")
+  sharing Boolean @default(false)
+  latitude Float?
+  longitude Float?
+  accuracy Float?
+  locationUpdatedAt DateTime?
+  arrivedAt DateTime?
+  etaAt DateTime?
+  joinedAt DateTime @default(now())
+  meetup Meetup @relation(fields:[meetupId], references:[id], onDelete:Cascade)
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  @@unique([meetupId,userId])
+  @@index([meetupId,sharing])
+  @@index([userId,joinedAt])
+}
+
+model SafetyAlert {
+  id String @id @default(cuid())
+  meetupId String
+  userId String
+  type String
+  message String? @db.VarChar(500)
+  status String @default("active")
+  createdAt DateTime @default(now())
+  resolvedAt DateTime?
+  meetup Meetup @relation(fields:[meetupId], references:[id], onDelete:Cascade)
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  @@index([meetupId,status,createdAt])
+}
+
+model TrustedTripLink {
+  id String @id @default(cuid())
+  tokenHash String @unique
+  meetupId String
+  userId String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  meetup Meetup @relation(fields:[meetupId], references:[id], onDelete:Cascade)
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  @@index([meetupId,userId,expiresAt])
+}
+
+
+model Event {
+  id String @id @default(cuid())
+  title String @db.VarChar(120)
+  description String? @db.VarChar(2000)
+  locationName String @db.VarChar(180)
+  city String?
+  startsAt DateTime
+  endsAt DateTime?
+  creatorId String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  creator User @relation("EventCreator", fields:[creatorId], references:[id], onDelete:Cascade)
+  attendees EventAttendee[]
+  savedBy SavedEvent[]
+  @@index([startsAt, city])
+  @@index([creatorId, createdAt])
+}
+model EventAttendee {
+  id String @id @default(cuid())
+  eventId String
+  userId String
+  status String @default("going")
+  createdAt DateTime @default(now())
+  event Event @relation(fields:[eventId], references:[id], onDelete:Cascade)
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  @@unique([eventId, userId])
+  @@index([userId, createdAt])
+}
+model SavedPost {
+  id String @id @default(cuid())
+  userId String
+  postId String
+  createdAt DateTime @default(now())
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  post Post @relation(fields:[postId], references:[id], onDelete:Cascade)
+  @@unique([userId, postId])
+  @@index([userId, createdAt])
+}
+model SavedEvent {
+  id String @id @default(cuid())
+  userId String
+  eventId String
+  createdAt DateTime @default(now())
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  event Event @relation(fields:[eventId], references:[id], onDelete:Cascade)
+  @@unique([userId, eventId])
+  @@index([userId, createdAt])
+}
+model Conversation {
+  id String @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  members ConversationMember[]
+  messages Message[]
+}
+model ConversationMember {
+  id String @id @default(cuid())
+  conversationId String
+  userId String
+  joinedAt DateTime @default(now())
+  lastReadAt DateTime?
+  conversation Conversation @relation(fields:[conversationId], references:[id], onDelete:Cascade)
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  @@unique([conversationId, userId])
+  @@index([userId, joinedAt])
+}
+model Message {
+  id String @id @default(cuid())
+  conversationId String
+  senderId String
+  body String @db.VarChar(4000)
+  createdAt DateTime @default(now())
+  conversation Conversation @relation(fields:[conversationId], references:[id], onDelete:Cascade)
+  sender User @relation(fields:[senderId], references:[id], onDelete:Cascade)
+  @@index([conversationId, createdAt])
 }

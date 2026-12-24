@@ -11,8 +11,12 @@
     "dev:web": "pnpm --filter @civitas/web dev",
     "dev:api": "pnpm --filter @civitas/api dev",
     "dev:mobile": "pnpm --filter @civitas/mobile start",
-    "build": "pnpm -r build",
-    "typecheck": "pnpm -r typecheck"
+    "db:generate": "pnpm --filter @civitas/api db:generate",
+    "db:migrate": "pnpm --filter @civitas/api db:migrate",
+    "db:deploy": "pnpm --filter @civitas/api exec prisma migrate deploy",
+    "typecheck": "pnpm -r typecheck",
+    "build": "pnpm --filter @civitas/api build && pnpm --filter @civitas/web build && pnpm build:mobile",
+    "build:mobile": "pnpm --filter @civitas/mobile exec expo export --platform ios && pnpm --filter @civitas/mobile exec expo export --platform android"
   },
   "devDependencies": {
     "typescript": "^5.8.3"

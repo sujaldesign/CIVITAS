@@ -1,0 +1,99 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "CIVITAS: Install dependencies",
+      "type": "shell",
+      "command": "pnpm",
+      "args": [
+        "install"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "CIVITAS: Start PostgreSQL",
+      "type": "shell",
+      "command": "docker",
+      "args": [
+        "compose",
+        "up",
+        "-d",
+        "postgres"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "CIVITAS: Generate Prisma Client",
+      "type": "shell",
+      "command": "pnpm",
+      "args": [
+        "--filter",
+        "@civitas/api",
+        "db:generate"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "CIVITAS: Apply database migrations",
+      "type": "shell",
+      "command": "pnpm",
+      "args": [
+        "--filter",
+        "@civitas/api",
+        "db:migrate"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "CIVITAS: Start Web + API",
+      "type": "shell",
+      "command": "pnpm",
+      "args": [
+        "dev"
+      ],
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "CIVITAS: Start mobile (Expo)",
+      "type": "shell",
+      "command": "pnpm",
+      "args": [
+        "dev:mobile"
+      ],
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "CIVITAS: Typecheck all workspaces",
+      "type": "shell",
+      "command": "pnpm",
+      "args": [
+        "typecheck"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "CIVITAS: Build API",
+      "type": "shell",
+      "command": "pnpm",
+      "args": [
+        "--filter",
+        "@civitas/api",
+        "build"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "CIVITAS: Build Web",
+      "type": "shell",
+      "command": "pnpm",
+      "args": [
+        "--filter",
+        "@civitas/web",
+        "build"
+      ],
+      "problemMatcher": []
+    }
+  ]
+}
